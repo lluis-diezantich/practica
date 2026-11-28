@@ -17,3 +17,7 @@ The page is plain HTML, CSS and JavaScript modules that the browser loads direct
 ## D4 — Stems saved as MP3 and played as separate audio streams (2026-11-28, accepted)
 
 Stems are stored as MP3 (about 20 MB per song instead of 200 MB as WAV) and each plays as its own audio stream so it can be muted or soloed, at the cost of the page having to keep them in sync.
+
+## D5 — CI runs on Linux without allin1/torch (2026-11-28, accepted)
+
+The tests never import allin1 or torch, so CI installs only the dev tools on a fast Linux runner instead of doing the full macOS install; the real analysis install is not tested in CI.

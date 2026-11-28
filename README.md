@@ -80,6 +80,8 @@ npm run lint               # ESLint
 npm run format             # Prettier
 ```
 
+GitHub Actions runs all of these on every push (`.github/workflows/ci.yml`). Decisions are recorded in `docs/decisions.md`.
+
 ## Known issues
 
 - `allin1 --visualize` crashes with demucs 4.1; the app doesn't use it.
