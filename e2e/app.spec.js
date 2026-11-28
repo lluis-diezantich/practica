@@ -111,19 +111,32 @@ test('dragging a section boundary moves it and snaps to a beat', async ({ page }
   expect((body[0].end * 2) % 1).toBe(0)
 })
 
-test('section loop from the menu, and Enter clears it', async ({ page }) => {
+test('section loop from the menu; Enter returns to the loop start, Stop looping clears it', async ({ page }) => {
   await openSong(page)
   await expect(loopBox(page)).toBeHidden()
   await blocks(page).nth(2).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Loop this section (chorus)' }).click()
   await expect(loopBox(page)).toBeVisible()
 
-  await blocks(page).nth(2).click({ button: 'right' })
-  await expect(page.getByRole('menuitem', { name: 'Stop looping' })).toBeVisible()
-  await page.keyboard.press('Escape')
-
+  const loopStart = await loopBox(page).evaluate((el) => parseFloat(el.style.left))
+  await expect.poll(() => playheadX(page)).toBeGreaterThan(loopStart + 5)
+  await page.keyboard.press('Space')
   await page.keyboard.press('Enter')
+  await expect.poll(() => playheadX(page)).toBeCloseTo(loopStart, 0)
+  await expect(loopBox(page)).toBeVisible()
+
+  await blocks(page).nth(2).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Stop looping' }).click()
   await expect(loopBox(page)).toBeHidden()
+})
+
+test('without a loop, Enter returns to the start of the song', async ({ page }) => {
+  await openSong(page)
+  await page.keyboard.press('Space')
+  await expect.poll(() => playheadX(page)).toBeGreaterThan(5)
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => playheadX(page)).toBe(0)
 })
 
 test('dragging on the ruler creates a loop without starting playback', async ({ page }) => {

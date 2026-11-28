@@ -77,9 +77,9 @@ function onKeyDown(e) {
       e.target.blur()
       return
     }
-    setActive(null)
-    ws.setTime(0)
-    ws.setScroll(0)
+    const start = state.active?.start ?? 0
+    ws.setTime(start)
+    ws.setScroll(Math.max(0, start * state.pps - 40))
   } else if (e.key === 'Escape') {
     closeMenu()
   }
