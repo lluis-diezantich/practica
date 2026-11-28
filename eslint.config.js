@@ -2,13 +2,12 @@ import js from '@eslint/js'
 import globals from 'globals'
 
 export default [
+  { ignores: ['e2e/.library/', 'test-results/', 'playwright-report/'] },
   js.configs.recommended,
   {
-    files: ['web/**/*.js'],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: 'module',
-      globals: globals.browser,
     },
     rules: {
       eqeqeq: ['error', 'always', { null: 'ignore' }],
@@ -17,7 +16,11 @@ export default [
     },
   },
   {
-    files: ['web/**/*.test.js'],
+    files: ['web/**/*.js'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    files: ['web/**/*.test.js', 'e2e/**/*.{js,mjs}', '*.config.js'],
     languageOptions: { globals: globals.node },
   },
 ]

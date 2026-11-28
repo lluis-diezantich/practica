@@ -63,6 +63,7 @@ web/              browser app (no build step)
   index.html, styles.css
   js/             ES modules; sections.js and music.js hold the pure logic
 tests/            pytest tests for the server
+e2e/              Playwright browser tests and their generated test song
 ```
 
 Each song lives in `library/<id>/`: the uploaded audio, `audio.json` (allin1's analysis), `edited.json` (your section edits) and `stems/*.mp3`. The id is derived from the file's contents, so uploading the same file twice reuses it.
@@ -76,6 +77,7 @@ uv run ruff format .       # Python format
 
 npm install                # once, for the JS tools
 npm test                   # JS unit tests (node:test)
+npm run test:e2e           # browser tests (Playwright, uses your installed Chrome)
 npm run lint               # ESLint
 npm run format             # Prettier
 ```

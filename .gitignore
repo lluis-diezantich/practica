@@ -18,3 +18,8 @@ struct/
 viz/
 
 .DS_Store
+
+# Playwright
+e2e/.library/
+test-results/
+playwright-report/

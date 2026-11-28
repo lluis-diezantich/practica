@@ -21,3 +21,7 @@ Stems are stored as MP3 (about 20 MB per song instead of 200 MB as WAV) and each
 ## D5 — CI runs on Linux without allin1/torch (2026-11-28, accepted)
 
 The tests never import allin1 or torch, so CI installs only the dev tools on a fast Linux runner instead of doing the full macOS install; the real analysis install is not tested in CI.
+
+## D6 — Browser tests use a generated test song, not real analysis (2026-11-28, accepted)
+
+The Playwright tests run the real server and page against a 24-second generated tone with a hand-written analysis, so they are fast and need neither allin1 nor real music; allin1's own output is not tested.
