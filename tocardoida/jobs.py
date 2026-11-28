@@ -1,0 +1,115 @@
+from __future__ import annotations
+
+import logging
+import queue
+import shutil
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Literal
+
+from .library import STEMS, Library, Song
+
+log = logging.getLogger(__name__)
+
+Kind = Literal['analyze', 'stems']
+State = Literal['queued', 'working', 'done', 'error']
+Key = tuple[Kind, str]
+
+
+def encode_stems(demix_dir: Path, out_dir: Path) -> None:
+    import lameenc
+    import numpy as np
+    import soundfile as sf
+
+    out_dir.mkdir(exist_ok=True)
+    for stem in STEMS:
+        pcm, sr = sf.read(demix_dir / f'{stem}.wav', dtype='int16', always_2d=True)
+        enc = lameenc.Encoder()
+        enc.set_bit_rate(160)
+        enc.set_in_sample_rate(sr)
+        enc.set_channels(pcm.shape[1])
+        enc.set_quality(2)
+        data = enc.encode(np.ascontiguousarray(pcm).tobytes()) + enc.flush()
+        (out_dir / f'{stem}.mp3').write_bytes(data)
+
+
+def run_allin1(kind: Kind, song: Song, work: Path) -> None:
+    import allin1
+    from allin1.demix import demix
+
+    demix_dir = work / 'demix'
+    if kind == 'analyze':
+        allin1.analyze(
+            song.audio,
+            out_dir=song.dir,
+            demix_dir=demix_dir,
+            spec_dir=work / 'spec',
+            keep_byproducts=True,
+            multiprocess=False,
+        )
+    else:
+        demix([song.audio], demix_dir, 'cpu')
+    encode_stems(demix_dir / 'htdemucs' / song.audio.stem, song.stems_dir)
+
+
+def format_duration(seconds: float) -> str:
+    s = round(seconds)
+    return f'{s // 60}:{s % 60:02d}'
+
+
+class Jobs:
+    """Runs analysis and stem separation one at a time in a background thread."""
+
+    def __init__(self, library: Library, runner: Callable[[Kind, Song, Path], None] = run_allin1) -> None:
+        self.library = library
+        self.runner = runner
+        self._queue: queue.Queue[Key] = queue.Queue()
+        self._state: dict[Key, State] = {}
+        self._started: dict[Key, float] = {}
+        self._lock = threading.Lock()
+
+    def enqueue(self, kind: Kind, song_id: str) -> None:
+        key = (kind, song_id)
+        with self._lock:
+            if self._state.get(key) in ('queued', 'working'):
+                return
+            self._state[key] = 'queued'
+        self._queue.put(key)
+
+    def state(self, kind: Kind, song_id: str) -> State | None:
+        return self._state.get((kind, song_id))
+
+    def elapsed(self, kind: Kind, song_id: str) -> int | None:
+        key = (kind, song_id)
+        if self._state.get(key) != 'working':
+            return None
+        return round(time.time() - self._started[key])
+
+    def start(self) -> threading.Thread:
+        thread = threading.Thread(target=self._loop, name='jobs', daemon=True)
+        thread.start()
+        return thread
+
+    def run_next(self) -> None:
+        kind, song_id = key = self._queue.get()
+        self._state[key] = 'working'
+        self._started[key] = time.time()
+        name = song_id
+        try:
+            song = self.library.song(song_id)
+            name = song.name
+            log.info('▶ %s: %s', kind, name)
+            self.runner(kind, song, self.library.work)
+            self._state[key] = 'done'
+            log.info('✔ %s finished: %s (%s)', kind, name, format_duration(time.time() - self._started[key]))
+        except Exception:
+            self._state[key] = 'error'
+            log.exception('✘ %s failed: %s', kind, name)
+        finally:
+            shutil.rmtree(self.library.work, ignore_errors=True)
+
+    def _loop(self) -> None:
+        while True:
+            self.run_next()

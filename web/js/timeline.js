@@ -1,0 +1,266 @@
+import { $, positioned } from './dom.js'
+import { renameSection, sectionMenu, setSectionsLive, commitSections } from './editor.js'
+import { closeMenu, openMenu } from './menu.js'
+import { barNumber, barsIn, beatAfter, beatAtOrBefore, nearestBeat } from './music.js'
+import { INITIAL_ZOOM, playFrom, ws } from './player.js'
+import { MIN_LEN, boundaryAt, colorOf, moveBoundary } from './sections.js'
+import { beats, downbeats, state } from './state.js'
+
+const MIN_LABEL_PX = 28
+const ZOOM_MIN = 2
+const ZOOM_MAX = 400
+const EDGE_PX = 6
+const DRAG_PX = 4
+const DBLCLICK_MS = 220
+const CURSORS = { start: 'ew-resize', end: 'ew-resize', move: 'grab' }
+
+let zoomLevel = INITIAL_ZOOM
+let blocks = []
+
+const stage = () => $('stage')
+const scrollers = () => document.querySelectorAll('.scrolls')
+const duration = () => ws.getDuration()
+
+export const timeAt = (clientX) =>
+  Math.min(duration(), Math.max(0, (clientX - stage().getBoundingClientRect().left + ws.getScroll()) / state.pps))
+
+const snap = (t, free) => (free ? t : nearestBeat(beats(), t, duration()))
+const inLoop = (t) => state.active && t >= state.active.start && t < state.active.end
+
+export const makeLoop = (start, end) => ({
+  start,
+  end,
+  loop: true,
+  label: `bars ${barNumber(downbeats(), start)}–${barNumber(downbeats(), end - 1e-3)}`,
+})
+
+export function applyScroll() {
+  const x = ws.getScroll()
+  scrollers().forEach((s) => {
+    s.style.transform = `translateX(${-x}px)`
+  })
+}
+
+export function setActive(loop) {
+  state.active = loop
+  const box = $('loopBox')
+  box.style.display = loop ? 'block' : 'none'
+  if (!loop) return
+  box.style.left = `${loop.start * state.pps}px`
+  box.style.width = `${(loop.end - loop.start) * state.pps}px`
+}
+
+export const loopSection = (i) => setActive({ ...state.sections[i], section: i })
+
+export function renderLane() {
+  const lane = $('lane')
+  lane.replaceChildren()
+  blocks = state.sections.map((s, i) => {
+    const block = positioned('block', lane, s.start * state.pps, (s.end - s.start) * state.pps)
+    block.style.setProperty('--c', colorOf(s.label))
+    block.textContent = s.label
+    block.title = `${s.label} · ${barsIn(downbeats(), s.start, s.end)} bars · double-click to rename, right-click for more`
+    let clickTimer
+    block.onclick = () => {
+      clearTimeout(clickTimer)
+      clickTimer = setTimeout(() => {
+        setActive(null)
+        playFrom(s.start)
+      }, DBLCLICK_MS)
+    }
+    block.ondblclick = () => {
+      clearTimeout(clickTimer)
+      renameSection(i)
+    }
+    block.oncontextmenu = (e) => {
+      e.preventDefault()
+      sectionMenu(i, e)
+    }
+    return block
+  })
+  if (state.active?.section != null) {
+    const s = state.sections[state.active.section]
+    setActive(s ? { ...s, section: state.active.section } : null)
+  } else {
+    setActive(state.active)
+  }
+}
+
+export const blockAt = (i) => blocks[i]
+
+export function highlightPlaying(t) {
+  state.sections.forEach((s, i) => blocks[i]?.classList.toggle('playing', t >= s.start && t < s.end))
+}
+
+export function movePlayhead(t) {
+  $('playhead').style.left = `${t * state.pps}px`
+}
+
+export function clearTimeline() {
+  for (const id of ['ruler', 'lane', 'beats']) $(id).replaceChildren()
+  blocks = []
+  setActive(null)
+}
+
+export function layout() {
+  if (!state.analysis || !duration()) return
+  const width = ws.getWrapper().clientWidth
+  state.pps = width / duration()
+  scrollers().forEach((s) => {
+    s.style.width = `${width}px`
+  })
+
+  const ruler = $('ruler')
+  const beatLane = $('beats')
+  ruler.replaceChildren()
+  beatLane.replaceChildren()
+
+  const db = downbeats()
+  const barPx = db.length > 1 ? ((db.at(-1) - db[0]) / (db.length - 1)) * state.pps : Infinity
+  const labelEvery = Math.max(1, Math.ceil(MIN_LABEL_PX / barPx))
+  db.forEach((t, i) => {
+    const bar = positioned('bar', ruler, t * state.pps)
+    if (i % labelEvery === 0) bar.append(Object.assign(document.createElement('span'), { textContent: i + 1 }))
+  })
+
+  const downSet = new Set(db.map((t) => t.toFixed(3)))
+  for (const t of beats()) {
+    const down = downSet.has(t.toFixed(3))
+    positioned(down ? 'beat down' : 'beat', beatLane, t * state.pps).style.height = down ? '26px' : '14px'
+  }
+
+  renderLane()
+  movePlayhead(ws.getCurrentTime())
+  applyScroll()
+}
+
+export function setZoom(level, clientX) {
+  const z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, level))
+  if (!duration() || z === zoomLevel) return
+  const rect = stage().getBoundingClientRect()
+  const offset = (clientX ?? rect.left + rect.width / 2) - rect.left
+  const t = (ws.getScroll() + offset) / state.pps
+  zoomLevel = z
+  ws.zoom(z)
+  state.pps = ws.getWrapper().clientWidth / duration()
+  ws.setScroll(t * state.pps - offset)
+}
+
+export const zoomBy = (factor) => setZoom(zoomLevel * factor)
+
+function onWheel(e) {
+  if (e.ctrlKey) {
+    e.preventDefault()
+    setZoom(zoomLevel * Math.exp(-e.deltaY * 0.01), e.clientX)
+  } else if (!$('waveform').contains(e.target)) {
+    e.preventDefault()
+    ws.setScroll(ws.getScroll() + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY))
+  }
+}
+
+function loopEdgeAt(t) {
+  if (!state.active) return null
+  if (Math.abs(t - state.active.start) * state.pps < EDGE_PX) return 'start'
+  if (Math.abs(t - state.active.end) * state.pps < EDGE_PX) return 'end'
+  return inLoop(t) ? 'move' : null
+}
+
+function dragLoop(e) {
+  if (e.button !== 0 || !state.analysis) return
+  const ruler = $('ruler')
+  const x0 = e.clientX
+  const t0 = timeAt(x0)
+  const mode = loopEdgeAt(t0) ?? 'new'
+  const orig = state.active && { ...state.active }
+  let dragged = false
+  ruler.setPointerCapture(e.pointerId)
+
+  const move = (ev) => {
+    if (!dragged && Math.abs(ev.clientX - x0) < DRAG_PX) return
+    dragged = true
+    const t = timeAt(ev.clientX)
+    if (mode === 'new') {
+      const a = Math.min(t0, t)
+      const b = Math.max(t0, t)
+      setActive(ev.altKey ? makeLoop(a, b) : makeLoop(beatAtOrBefore(beats(), a), beatAfter(beats(), b, duration())))
+    } else if (mode === 'move') {
+      const len = orig.end - orig.start
+      const s = Math.min(duration() - len, Math.max(0, snap(orig.start + (t - t0), ev.altKey)))
+      setActive(makeLoop(s, s + len))
+    } else {
+      const v = snap(t, ev.altKey)
+      setActive(
+        mode === 'start'
+          ? makeLoop(Math.min(v, orig.end - MIN_LEN), orig.end)
+          : makeLoop(orig.start, Math.max(v, orig.start + MIN_LEN)),
+      )
+    }
+  }
+  const up = (ev) => {
+    ruler.removeEventListener('pointermove', move)
+    ruler.removeEventListener('pointerup', up)
+    if (!dragged) {
+      const t = timeAt(ev.clientX)
+      if (!inLoop(t)) setActive(null)
+      ws.setTime(t)
+    } else if (mode === 'new') {
+      ws.pause()
+      ws.setTime(state.active.start)
+    } else if (!inLoop(ws.getCurrentTime())) {
+      ws.setTime(state.active.start)
+    }
+  }
+  ruler.addEventListener('pointermove', move)
+  ruler.addEventListener('pointerup', up)
+}
+
+function dragBoundary(e) {
+  if (e.button !== 0 || e.target.tagName === 'INPUT') return
+  const boundary = boundaryAt(state.sections, timeAt(e.clientX), EDGE_PX / state.pps)
+  if (!boundary) return
+  e.preventDefault()
+  const lane = $('lane')
+  lane.setPointerCapture(e.pointerId)
+  const before = state.sections
+  let moved = false
+
+  const move = (ev) => {
+    moved = true
+    setSectionsLive(moveBoundary(before, boundary, snap(timeAt(ev.clientX), ev.altKey), duration()))
+  }
+  const up = () => {
+    lane.removeEventListener('pointermove', move)
+    lane.removeEventListener('pointerup', up)
+    if (!moved) return
+    commitSections(state.sections, before)
+    lane.addEventListener('click', (ev) => ev.stopPropagation(), { capture: true, once: true })
+  }
+  lane.addEventListener('pointermove', move)
+  lane.addEventListener('pointerup', up)
+}
+
+export function initTimeline() {
+  const ruler = $('ruler')
+  const lane = $('lane')
+  stage().addEventListener('wheel', onWheel, { passive: false, capture: true })
+
+  ruler.addEventListener('pointermove', (e) => {
+    if (!e.buttons) ruler.style.cursor = CURSORS[loopEdgeAt(timeAt(e.clientX))] ?? 'pointer'
+  })
+  ruler.addEventListener('pointerdown', dragLoop)
+  ruler.addEventListener('contextmenu', (e) => {
+    e.preventDefault()
+    if (inLoop(timeAt(e.clientX))) {
+      openMenu([{ label: 'Stop looping', run: () => setActive(null) }], e.clientX, e.clientY)
+    } else {
+      closeMenu()
+    }
+  })
+
+  lane.addEventListener('pointermove', (e) => {
+    if (e.buttons) return
+    const near = boundaryAt(state.sections, timeAt(e.clientX), EDGE_PX / state.pps)
+    lane.style.cursor = near ? 'ew-resize' : ''
+  })
+  lane.addEventListener('pointerdown', dragBoundary)
+}

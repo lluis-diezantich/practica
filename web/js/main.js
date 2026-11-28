@@ -1,0 +1,106 @@
+import { $ } from './dom.js'
+import { flushSave, redo, undo } from './editor.js'
+import { closeMenu } from './menu.js'
+import { resetMetronome, startMetronome } from './metronome.js'
+import { applyBpm, rate, resetBpm, togglePlay, ws } from './player.js'
+import { openSong, refreshLibrary, upload } from './song.js'
+import { applyGains, pauseStems, playStems, syncStems } from './stems.js'
+import { state } from './state.js'
+import { applyScroll, highlightPlaying, initTimeline, layout, movePlayhead, setActive, zoomBy } from './timeline.js'
+
+const SAVED_SLIDERS = ['musicVol', 'clickVol']
+
+function bindPlayer() {
+  ws.on('timeupdate', (t) => {
+    movePlayhead(t)
+    highlightPlaying(t)
+    if (state.active && t >= state.active.end) ws.setTime(state.active.start)
+    else if (ws.isPlaying()) syncStems()
+  })
+  ws.on('interaction', () => setActive(null))
+  ws.on('play', () => {
+    playStems()
+    resetMetronome(ws.getCurrentTime())
+  })
+  ws.on('pause', pauseStems)
+  ws.on('seeking', (t) => {
+    syncStems(true)
+    resetMetronome(t)
+  })
+  ws.on('scroll', applyScroll)
+  ws.on('decode', () => {
+    layout()
+    applyBpm()
+  })
+  ws.on('redrawcomplete', layout)
+}
+
+function bindControls() {
+  $('play').onclick = togglePlay
+  $('zoomIn').onclick = () => zoomBy(1.5)
+  $('zoomOut').onclick = () => zoomBy(1 / 1.5)
+  $('bpm').oninput = applyBpm
+  $('bpmReset').onclick = resetBpm
+  $('library').onchange = (e) => {
+    e.target.blur()
+    if (e.target.value) openSong(e.target.value)
+  }
+  $('audio').onchange = (e) => {
+    e.target.blur()
+    const file = e.target.files[0]
+    e.target.value = ''
+    if (file) upload(file)
+  }
+  for (const id of SAVED_SLIDERS) {
+    const saved = localStorage.getItem(id)
+    if (saved !== null) $(id).value = saved
+    $(id).addEventListener('input', (e) => {
+      localStorage.setItem(id, e.target.value)
+      if (id === 'musicVol') applyGains()
+    })
+  }
+}
+
+function onKeyDown(e) {
+  if (e.target.classList?.contains('rename')) return
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault()
+    if (e.shiftKey) redo()
+    else undo()
+  } else if (e.code === 'Space') {
+    e.preventDefault()
+    togglePlay()
+  } else if (e.key === 'Enter') {
+    e.preventDefault()
+    if (e.target === $('bpm')) {
+      applyBpm()
+      e.target.blur()
+      return
+    }
+    setActive(null)
+    ws.setTime(0)
+    ws.setScroll(0)
+  } else if (e.key === 'Escape') {
+    closeMenu()
+  }
+}
+
+function bindDocument() {
+  document.addEventListener('click', (e) => {
+    if (!$('ctx').contains(e.target)) closeMenu()
+    e.target.closest('button')?.blur()
+  })
+  document.addEventListener('contextmenu', (e) => {
+    if (!e.target.closest('.block, #ruler')) closeMenu()
+  })
+  document.addEventListener('keydown', onKeyDown, { capture: true })
+  addEventListener('pagehide', flushSave)
+}
+
+bindPlayer()
+bindControls()
+bindDocument()
+initTimeline()
+startMetronome(ws, rate)
+applyGains()
+refreshLibrary()
