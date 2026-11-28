@@ -1,0 +1,20 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+
+# App data (songs, analysis, stems)
+library/
+
+# Leftovers from running the allin1 CLI directly
+demix/
+spec/
+struct/
+viz/
+
+.DS_Store
