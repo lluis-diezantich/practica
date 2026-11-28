@@ -79,7 +79,9 @@ function onKeyDown(e) {
     }
     const start = state.active?.start ?? 0
     ws.setTime(start)
-    ws.setScroll(Math.max(0, start * state.pps - 40))
+    const x = start * state.pps
+    const visible = x >= ws.getScroll() && x <= ws.getScroll() + $('stage').clientWidth
+    if (!visible) ws.setScroll(Math.max(0, x - 40))
   } else if (e.key === 'Escape') {
     closeMenu()
   }

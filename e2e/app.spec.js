@@ -5,6 +5,7 @@ import { SONG_ID } from './make-fixture.mjs'
 const blocks = (page) => page.locator('#lane .block')
 const loopBox = (page) => page.locator('#loopBox')
 const playheadX = (page) => page.locator('#playhead').evaluate((el) => parseFloat(el.style.left) || 0)
+const scrollX = (page) => page.locator('#lane').evaluate((el) => el.style.transform)
 const undoKey = 'ControlOrMeta+z'
 const redoKey = 'ControlOrMeta+Shift+z'
 
@@ -113,6 +114,8 @@ test('dragging a section boundary moves it and snaps to a beat', async ({ page }
 
 test('section loop from the menu; Enter returns to the loop start, Stop looping clears it', async ({ page }) => {
   await openSong(page)
+  // Zoom in so the timeline is wider than the screen and can scroll.
+  for (let i = 0; i < 3; i++) await page.locator('#zoomIn').click()
   await expect(loopBox(page)).toBeHidden()
   await blocks(page).nth(2).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Loop this section (chorus)' }).click()
@@ -121,9 +124,12 @@ test('section loop from the menu; Enter returns to the loop start, Stop looping 
   const loopStart = await loopBox(page).evaluate((el) => parseFloat(el.style.left))
   await expect.poll(() => playheadX(page)).toBeGreaterThan(loopStart + 5)
   await page.keyboard.press('Space')
+  await page.waitForTimeout(250)
+  const scrollBefore = await scrollX(page)
   await page.keyboard.press('Enter')
   await expect.poll(() => playheadX(page)).toBeCloseTo(loopStart, 0)
   await expect(loopBox(page)).toBeVisible()
+  expect(await scrollX(page), 'Enter does not scroll when the loop start is on screen').toBe(scrollBefore)
 
   await blocks(page).nth(2).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Stop looping' }).click()
