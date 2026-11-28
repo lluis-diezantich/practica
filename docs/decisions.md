@@ -25,3 +25,7 @@ The tests never import allin1 or torch, so CI installs only the dev tools on a f
 ## D6 — Browser tests use a generated test song, not real analysis (2026-11-28, accepted)
 
 The Playwright tests run the real server and page against a 24-second generated tone with a hand-written analysis, so they are fast and need neither allin1 nor real music; allin1's own output is not tested.
+
+## D7 — Separate stems on the Mac GPU, analyze on the CPU (2026-11-28, accepted)
+
+Demucs runs on the GPU (`mps`) when available, falling back to the CPU if it fails: on an M4 that took separation from 113 s to 41 s, with GPU stems as close to a CPU run as two CPU runs are to each other (19–25 dB difference, from Demucs' random shifts). The analysis model stays on the CPU because natten 0.15.1 has no GPU support.

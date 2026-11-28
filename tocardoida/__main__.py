@@ -24,6 +24,8 @@ def main() -> None:
         format='%(asctime)s %(message)s',
         datefmt='%H:%M:%S',
     )
+    for noisy in ('httpx', 'httpcore', 'huggingface_hub'):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
 
     library = Library(args.library)
     jobs = Jobs(library)

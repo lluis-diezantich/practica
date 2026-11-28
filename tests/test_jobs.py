@@ -1,6 +1,8 @@
 from pathlib import Path
 
-from tocardoida.jobs import Jobs, format_duration
+import pytest
+
+from tocardoida.jobs import Jobs, format_duration, separate
 from tocardoida.library import Library, Song
 
 
@@ -48,3 +50,27 @@ def test_failing_job_is_marked_error_and_worker_survives(library: Library) -> No
 def test_format_duration() -> None:
     assert format_duration(0) == '0:00'
     assert format_duration(342.4) == '5:42'
+
+
+def test_separate_uses_first_working_device(tmp_path: Path) -> None:
+    tried: list[str] = []
+
+    def demix(paths: list[Path], out: Path, device: str) -> None:
+        tried.append(device)
+        out.mkdir(parents=True, exist_ok=True)
+        if device == 'mps':
+            (out / 'partial.wav').write_bytes(b'x')
+            raise RuntimeError('gpu failed')
+
+    out = tmp_path / 'demix'
+    assert separate(tmp_path / 'a.mp3', out, ['mps', 'cpu'], demix) == 'cpu'
+    assert tried == ['mps', 'cpu']
+    assert not (out / 'partial.wav').exists()
+
+
+def test_separate_raises_when_every_device_fails(tmp_path: Path) -> None:
+    def demix(*_: object) -> None:
+        raise RuntimeError('nope')
+
+    with pytest.raises(RuntimeError, match='nope'):
+        separate(tmp_path / 'a.mp3', tmp_path / 'demix', ['mps', 'cpu'], demix)

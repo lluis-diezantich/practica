@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import queue
 import shutil
 import threading
@@ -35,12 +36,39 @@ def encode_stems(demix_dir: Path, out_dir: Path) -> None:
         (out_dir / f'{stem}.mp3').write_bytes(data)
 
 
+def separation_devices() -> list[str]:
+    import torch
+
+    return ['mps', 'cpu'] if torch.backends.mps.is_available() else ['cpu']
+
+
+def separate(audio: Path, demix_dir: Path, devices: list[str], demix: Callable[..., object]) -> str:
+    """Run stem separation on the first device that works and return its name."""
+    for i, device in enumerate(devices):
+        try:
+            demix([audio], demix_dir, device)
+            return device
+        except Exception:
+            if i == len(devices) - 1:
+                raise
+            log.warning(
+                '  stem separation on %s failed, retrying on %s', device, devices[i + 1], exc_info=True
+            )
+            shutil.rmtree(demix_dir, ignore_errors=True)
+    raise ValueError('no devices given')
+
+
 def run_allin1(kind: Kind, song: Song, work: Path) -> None:
     import allin1
     from allin1.demix import demix
 
+    os.environ.setdefault('PYTORCH_ENABLE_MPS_FALLBACK', '1')
     demix_dir = work / 'demix'
+    # Separation runs on the GPU when possible; allin1 then reuses the stems it finds in demix_dir.
+    device = separate(song.audio, demix_dir, separation_devices(), demix)
+    log.info('  stems separated on %s', device)
     if kind == 'analyze':
+        # natten 0.15.1 has no GPU kernels, so the analysis model stays on the CPU.
         allin1.analyze(
             song.audio,
             out_dir=song.dir,
@@ -48,9 +76,8 @@ def run_allin1(kind: Kind, song: Song, work: Path) -> None:
             spec_dir=work / 'spec',
             keep_byproducts=True,
             multiprocess=False,
+            device='cpu',
         )
-    else:
-        demix([song.audio], demix_dir, 'cpu')
     encode_stems(demix_dir / 'htdemucs' / song.audio.stem, song.stems_dir)
 
 
