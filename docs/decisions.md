@@ -1,0 +1,19 @@
+# Decisions
+
+One entry per decision. Never edit an old entry; when a decision changes, add a new one that replaces it and mark the old one as superseded.
+
+## D1 — Pin natten 0.15.1, torch 2.2.2 and cmake 3.31 (2026-11-28, accepted)
+
+allin1 only works with natten 0.15.1, and on macOS that version only builds with torch 2.2.2, cmake 3.31 and a compiler flag, so `pyproject.toml` locks all of them to keep the install from breaking.
+
+## D2 — Server uses only Python's standard library (2026-11-28, accepted)
+
+The server is a small local app, so it uses Python's built-in `http.server` instead of a web framework: fewer dependencies to install and less to break.
+
+## D3 — No build step for the web app (2026-11-28, accepted)
+
+The page is plain HTML, CSS and JavaScript modules that the browser loads directly, so there's no bundler to set up and editing a file then reloading is enough.
+
+## D4 — Stems saved as MP3 and played as separate audio streams (2026-11-28, accepted)
+
+Stems are stored as MP3 (about 20 MB per song instead of 200 MB as WAV) and each plays as its own audio stream so it can be muted or soloed, at the cost of the page having to keep them in sync.
