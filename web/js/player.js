@@ -12,7 +12,7 @@ const BPM_MAX = 400
 
 export const ws = WaveSurfer.create({
   container: '#waveform',
-  height: 140,
+  height: 80,
   waveColor: '#4fb0f0',
   progressColor: '#3a8fd0',
   cursorWidth: 0,

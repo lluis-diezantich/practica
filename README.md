@@ -46,7 +46,8 @@ uvx yt-dlp -x --audio-format mp3 -o song.mp3 "<youtube-url>"
 - Double-click a section to rename it. Drag the line between two sections to move it.
 - Drag on the bar numbers to make a loop; drag its edges or middle to change it. Snaps to beats; hold Alt for exact positions.
 - Pinch on the touchpad (or 🔍 − +) to zoom. The BPM box changes playback speed without changing pitch.
-- Stems: M = mute, S = solo, plus a volume per stem. Music sets the volume of the whole song; Click has its own volume.
+- Stems: each stem has its own waveform lane, with M = mute, S = solo and a volume knob on the left; muted lanes are greyed out. Music sets the volume of the whole song; Click has its own volume.
+- Volume knobs: drag up/down (Shift for fine), scroll, or use the arrow keys; double-click resets.
 - Click: metronome on the detected beats (accent on beat 1). Count-in: one bar of clicks before playback starts.
 
 Edits are saved automatically. The original analysis is kept, so "Revert to detected" undoes them.
@@ -66,7 +67,7 @@ tests/            pytest tests for the server
 e2e/              Playwright browser tests and their generated test song
 ```
 
-Each song lives in `library/<id>/`: the uploaded audio, `audio.json` (allin1's analysis), `edited.json` (your section edits) and `stems/*.mp3`. The id is derived from the file's contents, so uploading the same file twice reuses it.
+Each song lives in `library/<id>/`: the uploaded audio, `audio.json` (allin1's analysis), `edited.json` (your section edits), and `stems/*.mp3` with `stems/peaks.json` (the stem waveforms). The id is derived from the file's contents, so uploading the same file twice reuses it.
 
 ## Development
 

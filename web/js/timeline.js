@@ -18,11 +18,13 @@ let zoomLevel = INITIAL_ZOOM
 let blocks = []
 
 const stage = () => $('stage')
+// The scrolling column (right of the lane labels); all time <-> pixel maths is relative to it.
+const track = () => $('ruler').parentElement
 const scrollers = () => document.querySelectorAll('.scrolls')
 const duration = () => ws.getDuration()
 
 export const timeAt = (clientX) =>
-  Math.min(duration(), Math.max(0, (clientX - stage().getBoundingClientRect().left + ws.getScroll()) / state.pps))
+  Math.min(duration(), Math.max(0, (clientX - track().getBoundingClientRect().left + ws.getScroll()) / state.pps))
 
 const snap = (t, free) => (free ? t : nearestBeat(beats(), t, duration()))
 const inLoop = (t) => state.active && t >= state.active.start && t < state.active.end
@@ -137,7 +139,7 @@ export function layout() {
 export function setZoom(level, clientX) {
   const z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, level))
   if (!duration() || z === zoomLevel) return
-  const rect = stage().getBoundingClientRect()
+  const rect = track().getBoundingClientRect()
   const offset = (clientX ?? rect.left + rect.width / 2) - rect.left
   const t = (ws.getScroll() + offset) / state.pps
   zoomLevel = z
@@ -149,6 +151,7 @@ export function setZoom(level, clientX) {
 export const zoomBy = (factor) => setZoom(zoomLevel * factor)
 
 function onWheel(e) {
+  if (e.target.closest('.knob')) return
   if (e.ctrlKey) {
     e.preventDefault()
     setZoom(zoomLevel * Math.exp(-e.deltaY * 0.01), e.clientX)

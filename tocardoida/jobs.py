@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Literal
 
 from .library import STEMS, Library, Song
+from .peaks import compute_peaks, write_peaks
 
 log = logging.getLogger(__name__)
 
@@ -20,7 +21,8 @@ State = Literal['queued', 'working', 'done', 'error']
 Key = tuple[Kind, str]
 
 
-def encode_stem(wav: Path, mp3: Path) -> None:
+def encode_stem(wav: Path, mp3: Path) -> bytes:
+    """Encode one stem to MP3 and return its peaks."""
     import lameenc
     import numpy as np
     import soundfile as sf
@@ -32,15 +34,16 @@ def encode_stem(wav: Path, mp3: Path) -> None:
     enc.set_channels(pcm.shape[1])
     enc.set_quality(2)
     mp3.write_bytes(enc.encode(np.ascontiguousarray(pcm).tobytes()) + enc.flush())
+    return compute_peaks(pcm, sr)
 
 
-def encode_stems(demix_dir: Path, out_dir: Path) -> None:
-    out_dir.mkdir(exist_ok=True)
+def encode_stems(demix_dir: Path, song: Song) -> None:
+    song.stems_dir.mkdir(exist_ok=True)
     # The encoder releases the GIL, so threads encode the four stems in parallel (~3x faster).
     with ThreadPoolExecutor(len(STEMS)) as pool:
-        futures = [pool.submit(encode_stem, demix_dir / f'{s}.wav', out_dir / f'{s}.mp3') for s in STEMS]
-        for future in futures:
-            future.result()
+        futures = {s: pool.submit(encode_stem, demix_dir / f'{s}.wav', song.stem(s)) for s in STEMS}
+        peaks = {s: f.result() for s, f in futures.items()}
+    write_peaks(song, peaks)
 
 
 def separation_devices() -> list[str]:
@@ -85,7 +88,7 @@ def run_allin1(kind: Kind, song: Song, work: Path) -> None:
             multiprocess=False,
             device='cpu',
         )
-    encode_stems(demix_dir / 'htdemucs' / song.audio.stem, song.stems_dir)
+    encode_stems(demix_dir / 'htdemucs' / song.audio.stem, song)
 
 
 def format_duration(seconds: float) -> str:

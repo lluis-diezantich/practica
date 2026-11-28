@@ -129,3 +129,37 @@ def test_audio_supports_range_requests(client: Client, library: Library) -> None
     code, body, _ = client.request('GET', url)
     assert code == 200
     assert len(body) == 100
+
+
+def test_peaks_require_stems_and_are_served(client: Client, library: Library) -> None:
+    song_id = make_analyzed(library)
+    assert client.json('GET', f'/api/song/{song_id}/peaks')[0] == 404
+
+    song = library.song(song_id)
+    song.stems_dir.mkdir()
+    for name in ('drums', 'bass', 'vocals', 'other'):
+        song.stem(name).write_bytes(b'mp3')
+    song.peaks_file.write_text('{"rate": 200, "stems": {}}')
+    code, body, headers = client.request('GET', f'/api/song/{song_id}/peaks')
+    assert code == 200
+    assert headers['Content-Type'] == 'application/json'
+    assert body == b'{"rate": 200, "stems": {}}'
+
+
+def test_keeps_connections_open_but_closes_after_errors(client: Client) -> None:
+    import http.client
+    from urllib.parse import urlparse
+
+    url = urlparse(client.base)
+    conn = http.client.HTTPConnection(url.hostname, url.port)
+    for _ in range(3):
+        conn.request('GET', '/api/library')
+        res = conn.getresponse()
+        assert res.status == 200
+        res.read()
+
+    conn.request('PUT', '/api/song/missing/sections', body=b'[]')
+    res = conn.getresponse()
+    assert res.status == 404
+    assert res.getheader('Connection') == 'close'
+    conn.close()

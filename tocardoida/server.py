@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from .jobs import Jobs
 from .library import InvalidInput, Library, NotFound, Song, UnsupportedFile
+from .peaks import ensure_peaks
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +32,8 @@ class HttpError(Exception):
 
 class App(ThreadingHTTPServer):
     daemon_threads = True
+    # The page requests many modules at once; the default backlog of 5 made the server drop connections.
+    request_queue_size = 128
 
     def __init__(
         self, address: tuple[str, int], library: Library, jobs: Jobs, web_dir: Path = WEB_DIR
@@ -51,6 +54,7 @@ def stems_state(app: App, song: Song) -> str:
 
 class Handler(BaseHTTPRequestHandler):
     server: App
+    protocol_version = 'HTTP/1.1'
 
     def log_message(self, format: str, *args: Any) -> None:
         log.debug('%s %s', self.address_string(), format % args)
@@ -73,18 +77,24 @@ class Handler(BaseHTTPRequestHandler):
             parts = [unquote(p) for p in url.path.strip('/').split('/')]
             if not handler(parts, parse_qs(url.query)):
                 raise NotFound(self.path)
-        except HttpError as e:
-            self._json(e.code, {'error': e.message})
-        except UnsupportedFile as e:
-            self._json(415, {'error': str(e)})
-        except InvalidInput as e:
-            self._json(400, {'error': str(e)})
-        except (NotFound, FileNotFoundError):
-            self._json(404, {'error': 'not found'})
         except (BrokenPipeError, ConnectionResetError):
-            pass
-        except Exception:
-            log.exception('unhandled error for %s %s', self.command, self.path)
+            self.close_connection = True
+        except Exception as e:
+            # The request body may be unread, so don't reuse this connection for another request.
+            self.close_connection = True
+            self._error(e)
+
+    def _error(self, e: Exception) -> None:
+        if isinstance(e, HttpError):
+            self._json(e.code, {'error': e.message})
+        elif isinstance(e, UnsupportedFile):
+            self._json(415, {'error': str(e)})
+        elif isinstance(e, InvalidInput):
+            self._json(400, {'error': str(e)})
+        elif isinstance(e, (NotFound, FileNotFoundError)):
+            self._json(404, {'error': 'not found'})
+        else:
+            log.exception('unhandled error for %s %s', self.command, self.path, exc_info=e)
             self._json(500, {'error': 'server error'})
 
     def _get(self, parts: list[str], _: Query) -> bool:
@@ -106,6 +116,11 @@ class Handler(BaseHTTPRequestHandler):
             self._file(song.audio)
         elif len(rest) == 2 and rest[0] == 'stem':
             self._file(song.stem(rest[1]))
+        elif rest == ['peaks']:
+            if not song.has_stems:
+                raise NotFound(song.id)
+            ensure_peaks(song)
+            self._file(song.peaks_file, cache='no-cache')
         else:
             return False
         return True
@@ -177,6 +192,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(data)))
         self.send_header('Cache-Control', 'no-store')
+        if self.close_connection:
+            self.send_header('Connection', 'close')
         self.end_headers()
         self.wfile.write(data)
 

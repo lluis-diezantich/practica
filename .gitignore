@@ -23,3 +23,6 @@ viz/
 e2e/.library/
 test-results/
 playwright-report/
+
+
+*.mp3

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { SONG_ID } from './make-fixture.mjs'
+import { SONG_ID, STEMS_SONG_ID } from './make-fixture.mjs'
 
 const blocks = (page) => page.locator('#lane .block')
 const loopBox = (page) => page.locator('#loopBox')
@@ -40,7 +40,7 @@ test('opens a song with sections, bars and beats', async ({ page }) => {
   expect(await page.locator('#ruler .bar').count()).toBeGreaterThan(5)
   expect(await page.locator('#beats .beat').count()).toBeGreaterThan(20)
   await expect(page.locator('#info')).toHaveText('detected 120 BPM · 1.00×')
-  await expect(page.locator('#mixer')).toHaveText('Separate stems')
+  await expect(page.locator('#stemLanes')).toHaveText('Separate stems')
 })
 
 test('rename with double-click, undo and redo, and the edit is saved', async ({ page }) => {
@@ -183,4 +183,97 @@ test('space starts and stops playback', async ({ page }) => {
   const stopped = await playheadX(page)
   await page.waitForTimeout(500)
   expect(await playheadX(page)).toBeCloseTo(stopped, 0)
+})
+
+// Largest alpha value drawn on a stem lane's canvas: ~230 when audible, ~64 when greyed out, 0 when empty.
+const laneAlpha = (page, stem) =>
+  page.locator(`.stem-lane[data-stem="${stem}"] canvas`).evaluate((c) => {
+    const data = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+    let max = 0
+    for (let i = 3; i < data.length; i += 4) if (data[i] > max) max = data[i]
+    return max
+  })
+
+async function openStemsSong(page) {
+  await page.goto('/')
+  await page.locator('#library').selectOption(STEMS_SONG_ID)
+  await expect(page.locator('.stem-head')).toHaveCount(4)
+  await expect.poll(() => laneAlpha(page, 'drums')).toBeGreaterThan(150)
+}
+
+test('stem lanes draw a waveform per stem, aligned with the timeline', async ({ page }) => {
+  await openStemsSong(page)
+  await expect(page.locator('.stem-head .name')).toHaveText(['drums', 'bass', 'vocals', 'other'])
+  for (const stem of ['bass', 'vocals', 'other']) expect(await laneAlpha(page, stem)).toBeGreaterThan(150)
+
+  const left = async (sel) => Math.round((await page.locator(sel).boundingBox()).x)
+  const x = await left('#ruler')
+  for (const sel of ['#lane', '#waveform', '.stem-lane[data-stem="drums"]']) expect(await left(sel)).toBe(x)
+
+  await blocks(page).nth(2).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Loop this section (chorus)' }).click()
+  const box = await loopBox(page).boundingBox()
+  const lanes = await page.locator('#stemLanes').boundingBox()
+  expect(box.y + box.height).toBeGreaterThanOrEqual(lanes.y + lanes.height - 1)
+})
+
+test('mute and solo grey out the right stem lanes', async ({ page }) => {
+  await openStemsSong(page)
+  const head = (stem) => page.locator(`.stem-head[data-stem="${stem}"]`)
+
+  await head('drums').getByRole('button', { name: 'M' }).click()
+  await expect(head('drums')).toHaveClass(/off/)
+  await expect.poll(() => laneAlpha(page, 'drums')).toBeLessThan(100)
+  expect(await laneAlpha(page, 'bass')).toBeGreaterThan(150)
+
+  await head('vocals').getByRole('button', { name: 'S' }).click()
+  for (const stem of ['drums', 'bass', 'other']) await expect(head(stem)).toHaveClass(/off/)
+  await expect(head('vocals')).not.toHaveClass(/off/)
+  await expect.poll(() => laneAlpha(page, 'bass')).toBeLessThan(100)
+
+  await head('vocals').getByRole('button', { name: 'S' }).click()
+  await head('drums').getByRole('button', { name: 'M' }).click()
+  for (const stem of ['drums', 'bass', 'vocals', 'other']) await expect(head(stem)).not.toHaveClass(/off/)
+})
+
+test('stem lanes redraw when zooming', async ({ page }) => {
+  await openStemsSong(page)
+  const snapshot = () => page.locator('.stem-lane[data-stem="drums"] canvas').evaluate((c) => c.toDataURL())
+  const before = await snapshot()
+  await page.locator('#zoomIn').click()
+  await expect.poll(snapshot).not.toBe(before)
+})
+
+test('volume knobs turn by dragging, scrolling and keys, reset on double-click, and Music is remembered', async ({
+  page,
+}) => {
+  await openStemsSong(page)
+  const drums = page.locator('.stem-head[data-stem="drums"] .knob')
+  const value = (loc) => loc.getAttribute('aria-valuenow').then(Number)
+  await expect(drums).toHaveAttribute('aria-valuetext', '100%')
+
+  const box = await drums.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 75, { steps: 5 })
+  await page.mouse.up()
+  await expect(drums).toHaveAttribute('aria-valuetext', '50%')
+
+  await drums.focus()
+  await page.keyboard.press('ArrowUp')
+  expect(await value(drums)).toBeCloseTo(0.55)
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.wheel(0, 90)
+  expect(await value(drums)).toBeCloseTo(0.4)
+  await drums.dblclick()
+  await expect(drums).toHaveAttribute('aria-valuetext', '100%')
+
+  const music = page.locator('#musicVol')
+  await music.focus()
+  await page.keyboard.press('Home')
+  await expect(music).toHaveAttribute('aria-valuetext', '0%')
+  await page.reload()
+  await expect(page.locator('#musicVol')).toHaveAttribute('aria-valuetext', '0%')
+  await page.locator('#musicVol').dblclick()
+  await expect(page.locator('#musicVol')).toHaveAttribute('aria-valuetext', '100%')
 })

@@ -1,15 +1,19 @@
 import { api, flash } from './api.js'
 import { $ } from './dom.js'
+import { knob } from './knob.js'
 import { formatTime } from './music.js'
 import { ws } from './player.js'
 import { state } from './state.js'
 
 const STEMS = ['drums', 'bass', 'vocals', 'other']
+const COLORS = { drums: '#f9844a', bass: '#90be6d', vocals: '#f9c74f', other: '#c77dff' }
 const DRIFT = 0.08
 const POLL_MS = 3000
 
 let stems = null
+let peaks = null
 let pollTimer = null
+let drawQueued = false
 let playbackRate = 1
 const muted = new Set()
 const soloed = new Set()
@@ -17,6 +21,7 @@ const stemVolume = Object.fromEntries(STEMS.map((n) => [n, 1]))
 
 const musicVolume = () => Number($('musicVol').value)
 const each = (fn) => stems && Object.values(stems).forEach(fn)
+const audible = (name) => (soloed.size ? soloed.has(name) : !muted.has(name))
 
 export function applyGains() {
   if (!stems) {
@@ -24,9 +29,10 @@ export function applyGains() {
     return
   }
   for (const n of STEMS) {
-    const audible = soloed.size ? soloed.has(n) : !muted.has(n)
-    stems[n].volume = audible ? stemVolume[n] * musicVolume() : 0
+    stems[n].volume = audible(n) ? stemVolume[n] * musicVolume() : 0
+    document.querySelector(`.stem-head[data-stem="${n}"]`)?.classList.toggle('off', !audible(n))
   }
+  drawLanes()
 }
 
 export function setStemRate(r) {
@@ -51,6 +57,60 @@ export const playStems = () => {
 
 export const pauseStems = () => each((a) => a.pause())
 
+function drawLane(canvas, data, rate, color, dim) {
+  const dpr = devicePixelRatio || 1
+  const w = canvas.clientWidth
+  const h = canvas.clientHeight
+  if (!w || !h) return
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr)
+    canvas.height = Math.round(h * dpr)
+  }
+  const g = canvas.getContext('2d')
+  g.setTransform(dpr, 0, 0, dpr, 0, 0)
+  g.clearRect(0, 0, w, h)
+  g.fillStyle = color
+  g.globalAlpha = dim ? 0.25 : 0.9
+  const scroll = ws.getScroll()
+  const perPx = rate / state.pps
+  const mid = h / 2
+  const maxBar = h - 8
+  for (let x = 0; x < w; x++) {
+    const from = Math.floor((scroll + x) * perPx)
+    const to = Math.min(data.length, Math.max(from + 1, Math.floor((scroll + x + 1) * perPx)))
+    let loudest = 0
+    for (let i = from; i < to; i++) if (data[i] > loudest) loudest = data[i]
+    const bar = Math.max(1, (loudest / 255) * maxBar)
+    g.fillRect(x, mid - bar / 2, 1, bar)
+  }
+}
+
+export function drawLanes() {
+  if (!peaks || drawQueued) return
+  drawQueued = true
+  requestAnimationFrame(() => {
+    drawQueued = false
+    if (!peaks) return
+    for (const n of STEMS) {
+      const canvas = document.querySelector(`.stem-lane[data-stem="${n}"] canvas`)
+      if (canvas) drawLane(canvas, peaks.stems[n], peaks.rate, COLORS[n], !audible(n))
+    }
+  })
+}
+
+const decodePeaks = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
+
+async function loadPeaks(id) {
+  try {
+    const data = await api(`/api/song/${id}/peaks`)
+    if (id !== state.songId) return
+    peaks = { rate: data.rate, stems: Object.fromEntries(STEMS.map((n) => [n, decodePeaks(data.stems[n])])) }
+    drawLanes()
+  } catch (err) {
+    flash(`Could not load stem waveforms: ${err.message}`)
+  }
+}
+
 function loadStems(id) {
   stems = Object.fromEntries(
     STEMS.map((n) => {
@@ -61,9 +121,9 @@ function loadStems(id) {
   )
   ws.setMuted(true)
   setStemRate(playbackRate)
-  applyGains()
   if (ws.isPlaying()) playStems()
   else syncStems(true)
+  loadPeaks(id)
 }
 
 export function unloadStems() {
@@ -74,9 +134,11 @@ export function unloadStems() {
     a.load()
   })
   stems = null
+  peaks = null
   ws.setMuted(false)
   applyGains()
-  $('mixer').replaceChildren()
+  $('stemHeads').replaceChildren()
+  $('stemLanes').replaceChildren()
 }
 
 function toggleIn(set, name, button) {
@@ -86,16 +148,23 @@ function toggleIn(set, name, button) {
   applyGains()
 }
 
-function stemControl(name) {
-  const box = document.createElement('span')
-  box.className = 'stem'
-  const mute = Object.assign(document.createElement('button'), { type: 'button', className: 'mute', textContent: 'M' })
-  const solo = Object.assign(document.createElement('button'), { type: 'button', className: 'solo', textContent: 'S' })
-  const vol = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 1, step: 0.05 })
-  mute.title = `Mute ${name}`
-  solo.title = `Solo ${name}`
-  vol.value = stemVolume[name]
-  vol.setAttribute('aria-label', `${name} volume`)
+function button(className, text, title) {
+  return Object.assign(document.createElement('button'), { type: 'button', className, textContent: text, title })
+}
+
+function stemHead(name) {
+  const row = document.createElement('div')
+  row.className = 'stem-head'
+  row.dataset.stem = name
+  row.style.setProperty('--c', COLORS[name])
+  const label = Object.assign(document.createElement('span'), { className: 'name', textContent: name })
+  const mute = button('mute', 'M', `Mute ${name}`)
+  const solo = button('solo', 'S', `Solo ${name}`)
+  const vol = knob(document.createElement('div'), {
+    value: stemVolume[name],
+    label: `${name} volume`,
+    color: COLORS[name],
+  })
   mute.classList.toggle('on', muted.has(name))
   solo.classList.toggle('on', soloed.has(name))
   mute.onclick = () => toggleIn(muted, name, mute)
@@ -104,26 +173,45 @@ function stemControl(name) {
     stemVolume[name] = Number(vol.value)
     applyGains()
   }
-  box.append(name, mute, solo, vol)
-  return box
+  const buttons = Object.assign(document.createElement('div'), { className: 'ms' })
+  buttons.append(mute, solo)
+  row.append(label, buttons, vol)
+  return row
 }
 
-function renderMixer(stemState, seconds) {
-  const mixer = $('mixer')
+function stemLane(name) {
+  const lane = document.createElement('div')
+  lane.className = 'stem-lane'
+  lane.dataset.stem = name
+  lane.append(document.createElement('canvas'))
+  return lane
+}
+
+function message(...content) {
+  const row = Object.assign(document.createElement('div'), { className: 'stem-lane stem-message' })
+  row.append(...content)
+  return row
+}
+
+function renderStems(stemState, seconds) {
+  const heads = $('stemHeads')
+  const lanes = $('stemLanes')
   if (stemState === 'ready' && stems) {
-    mixer.replaceChildren(...STEMS.map(stemControl))
+    heads.replaceChildren(...STEMS.map(stemHead))
+    lanes.replaceChildren(...STEMS.map(stemLane))
+    applyGains()
     return
   }
+  const title = Object.assign(document.createElement('div'), { className: 'stem-head', textContent: 'Stems' })
+  heads.replaceChildren(title)
   if (stemState === 'queued' || stemState === 'working') {
     const spinner = Object.assign(document.createElement('span'), { className: 'spinner small' })
-    const text = stemState === 'working' ? `Separating stems… ${formatTime(seconds ?? 0)}` : 'Stems: waiting in line…'
-    mixer.replaceChildren(spinner, ` ${text}`)
+    const text = stemState === 'working' ? `Separating stems… ${formatTime(seconds ?? 0)}` : 'Waiting in line…'
+    lanes.replaceChildren(message(spinner, text))
     return
   }
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.textContent = stemState === 'error' ? 'Stems failed — retry' : 'Separate stems'
-  button.onclick = async () => {
+  const start = button('', stemState === 'error' ? 'Stems failed — retry' : 'Separate stems', '')
+  start.onclick = async () => {
     const id = state.songId
     try {
       await api(`/api/song/${id}/stems`, { method: 'POST' })
@@ -132,7 +220,7 @@ function renderMixer(stemState, seconds) {
       flash(`Could not start stem separation: ${err.message}`)
     }
   }
-  mixer.replaceChildren(button)
+  lanes.replaceChildren(message(start))
 }
 
 export async function pollStems(id, known) {
@@ -147,7 +235,7 @@ export async function pollStems(id, known) {
   }
   if (id !== state.songId) return
   if (song.stems === 'ready' && !stems) loadStems(id)
-  renderMixer(song.stems, song.stemsElapsed)
+  renderStems(song.stems, song.stemsElapsed)
   if (song.stems === 'queued' || song.stems === 'working') {
     pollTimer = setTimeout(() => pollStems(id), POLL_MS)
   }

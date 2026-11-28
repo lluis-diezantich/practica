@@ -29,3 +29,7 @@ The Playwright tests run the real server and page against a 24-second generated 
 ## D7 — Separate stems on the Mac GPU, analyze on the CPU (2026-11-28, accepted)
 
 Demucs runs on the GPU (`mps`) when available, falling back to the CPU if it fails: on an M4 that took separation from 113 s to 41 s, with GPU stems as close to a CPU run as two CPU runs are to each other (19–25 dB difference, from Demucs' random shifts). The analysis model stays on the CPU because natten 0.15.1 has no GPU support.
+
+## D8 — Stem waveforms drawn from server-made peaks, not decoded audio (2026-11-28, accepted)
+
+When encoding stems the server also saves each stem's loudness in 1/200 s steps (`stems/peaks.json`, about 300 KB per 5-minute song), and the page draws the stem lanes from that; decoding four stems in the browser would cost about 400 MB of memory and seconds of loading. Songs separated earlier get peaks computed from their MP3s on first request (about 1 s).

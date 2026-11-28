@@ -1,8 +1,12 @@
-// Writes a library with one already-analyzed test song, so the e2e tests need neither allin1 nor real music.
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+// Writes a library with two already-analyzed test songs (one with stems), so the e2e tests need neither allin1
+// nor real music. The stems come from e2e/fixtures/stems (see make_stems.py there).
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 export const SONG_ID = 'e2etest0001'
+export const STEMS_SONG_ID = 'e2estems001'
+const FIXTURE_STEMS = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'stems')
 const SECONDS = 24
 const RATE = 8000
 const BPM = 120
@@ -50,13 +54,20 @@ function analysis() {
   }
 }
 
-export function makeLibrary(root) {
-  rmSync(root, { recursive: true, force: true })
-  const dir = join(root, SONG_ID)
+function addSong(root, id, name) {
+  const dir = join(root, id)
   mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, 'meta.json'), JSON.stringify({ name: 'E2E Test Song', ext: '.wav' }))
+  writeFileSync(join(dir, 'meta.json'), JSON.stringify({ name, ext: '.wav' }))
   writeFileSync(join(dir, 'audio.wav'), toneWav())
   writeFileSync(join(dir, 'audio.json'), JSON.stringify(analysis()))
+  return dir
+}
+
+export function makeLibrary(root) {
+  rmSync(root, { recursive: true, force: true })
+  addSong(root, SONG_ID, 'E2E Test Song')
+  const withStems = addSong(root, STEMS_SONG_ID, 'E2E Stems Song')
+  cpSync(FIXTURE_STEMS, join(withStems, 'stems'), { recursive: true })
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) makeLibrary(process.argv[2] ?? 'e2e/.library')

@@ -52,6 +52,10 @@ class Song:
     def stems_dir(self) -> Path:
         return self.dir / 'stems'
 
+    @property
+    def peaks_file(self) -> Path:
+        return self.stems_dir / 'peaks.json'
+
     def stem(self, name: str) -> Path:
         if name not in STEMS:
             raise NotFound(name)

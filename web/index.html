@@ -38,30 +38,35 @@
     <div class="controls">
       <span class="group">
         <label><input type="checkbox" id="click" /> Click</label>
-        <input type="range" id="clickVol" min="0" max="1" step="0.05" value="0.6" aria-label="Click volume" />
+        <div id="clickVol"></div>
       </span>
       <label><input type="checkbox" id="countIn" /> Count-in</label>
       <span class="group">
-        <label for="musicVol">Music</label>
-        <input type="range" id="musicVol" min="0" max="1" step="0.05" value="1" />
+        <span>Music</span>
+        <div id="musicVol"></div>
       </span>
-      <span class="group" id="mixer"></span>
     </div>
 
     <div id="stage">
-      <div id="busy" role="status" aria-live="polite">
-        <div class="spinner"></div>
-        <div id="busyText"></div>
-      </div>
+      <div class="head">Bars</div>
       <div class="clip"><div class="scrolls" id="ruler"></div></div>
+      <div class="head">Sections</div>
       <div class="clip"><div class="scrolls" id="lane"></div></div>
+      <div class="head">Full mix</div>
       <div id="waveform"></div>
+      <div class="head">Beats</div>
       <div class="clip"><div class="scrolls" id="beats"></div></div>
+      <div class="head" id="stemHeads"></div>
+      <div class="clip" id="stemLanes"></div>
       <div id="overlay">
         <div class="scrolls">
           <div id="loopBox"></div>
           <div id="playhead"></div>
         </div>
+      </div>
+      <div id="busy" role="status" aria-live="polite">
+        <div class="spinner"></div>
+        <div id="busyText"></div>
       </div>
     </div>
 

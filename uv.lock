@@ -1146,8 +1146,10 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "numpy" },
     { name = "pytest" },
     { name = "ruff" },
+    { name = "soundfile" },
 ]
 
 [package.metadata]
@@ -1164,8 +1166,10 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "numpy", specifier = "<2" },
     { name = "pytest", specifier = ">=8" },
     { name = "ruff", specifier = ">=0.8" },
+    { name = "soundfile", specifier = "==0.14.0" },
 ]
 
 [[package]]

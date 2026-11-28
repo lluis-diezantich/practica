@@ -1,10 +1,11 @@
 import { $ } from './dom.js'
 import { flushSave, redo, undo } from './editor.js'
+import { knob } from './knob.js'
 import { closeMenu } from './menu.js'
 import { resetMetronome, startMetronome } from './metronome.js'
 import { applyBpm, rate, resetBpm, togglePlay, ws } from './player.js'
 import { openSong, refreshLibrary, upload } from './song.js'
-import { applyGains, pauseStems, playStems, syncStems } from './stems.js'
+import { applyGains, drawLanes, pauseStems, playStems, syncStems } from './stems.js'
 import { state } from './state.js'
 import { applyScroll, highlightPlaying, initTimeline, layout, movePlayhead, setActive, zoomBy } from './timeline.js'
 
@@ -27,12 +28,19 @@ function bindPlayer() {
     syncStems(true)
     resetMetronome(t)
   })
-  ws.on('scroll', applyScroll)
+  ws.on('scroll', () => {
+    applyScroll()
+    drawLanes()
+  })
   ws.on('decode', () => {
     layout()
     applyBpm()
+    drawLanes()
   })
-  ws.on('redrawcomplete', layout)
+  ws.on('redrawcomplete', () => {
+    layout()
+    drawLanes()
+  })
 }
 
 function bindControls() {
@@ -51,6 +59,8 @@ function bindControls() {
     e.target.value = ''
     if (file) upload(file)
   }
+  knob($('clickVol'), { value: 0.6, reset: 0.6, label: 'Click volume' })
+  knob($('musicVol'), { value: 1, label: 'Music volume' })
   for (const id of SAVED_SLIDERS) {
     const saved = localStorage.getItem(id)
     if (saved !== null) $(id).value = saved
