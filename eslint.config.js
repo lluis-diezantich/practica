@@ -2,7 +2,7 @@ import js from '@eslint/js'
 import globals from 'globals'
 
 export default [
-  { ignores: ['e2e/.library/', 'test-results/', 'playwright-report/'] },
+  { ignores: ['e2e/.library/', 'test-results/', 'playwright-report/', 'web/vendor/'] },
   js.configs.recommended,
   {
     languageOptions: {

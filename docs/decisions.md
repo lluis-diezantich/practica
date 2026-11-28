@@ -33,3 +33,7 @@ Demucs runs on the GPU (`mps`) when available, falling back to the CPU if it fai
 ## D8 — Stem waveforms drawn from server-made peaks, not decoded audio (2026-11-28, accepted)
 
 When encoding stems the server also saves each stem's loudness in 1/200 s steps (`stems/peaks.json`, about 300 KB per 5-minute song), and the page draws the stem lanes from that; decoding four stems in the browser would cost about 400 MB of memory and seconds of loading. Songs separated earlier get peaks computed from their MP3s on first request (about 1 s).
+
+## D9 — Ship wavesurfer.js in the repo instead of loading it from a CDN (2026-11-28, accepted)
+
+`web/vendor/wavesurfer.esm.js` (7.12.12, byte-identical to the npm package, BSD-3 license alongside) is served by the app itself, so the page works with no internet, can't change underneath us, and doesn't contact a third party on every load. To upgrade, replace the file from the npm package and update this entry.

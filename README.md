@@ -63,6 +63,7 @@ tocardoida/       Python server
 web/              browser app (no build step)
   index.html, styles.css
   js/             ES modules; sections.js and music.js hold the pure logic
+  vendor/         wavesurfer.js 7.12.12 and its license (shipped, so the app works offline)
 tests/            pytest tests for the server
 e2e/              Playwright browser tests and their generated test song
 ```

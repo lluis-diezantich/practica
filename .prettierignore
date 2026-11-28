@@ -1,0 +1,4 @@
+web/vendor/
+e2e/.library/
+test-results/
+playwright-report/

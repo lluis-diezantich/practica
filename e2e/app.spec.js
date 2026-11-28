@@ -277,3 +277,19 @@ test('volume knobs turn by dragging, scrolling and keys, reset on double-click, 
   await page.locator('#musicVol').dblclick()
   await expect(page.locator('#musicVol')).toHaveAttribute('aria-valuetext', '100%')
 })
+
+test('works with no internet access', async ({ page }) => {
+  const external = []
+  await page.route('**/*', (route) => {
+    const { hostname } = new URL(route.request().url())
+    if (hostname === '127.0.0.1' || hostname === 'localhost') return route.continue()
+    external.push(route.request().url())
+    return route.abort('internetdisconnected')
+  })
+  await openStemsSong(page)
+  await expect(blocks(page)).toHaveCount(4)
+  await page.keyboard.press('Space')
+  await expect.poll(() => playheadX(page)).toBeGreaterThan(0)
+  await page.keyboard.press('Space')
+  expect(external, 'the page made no requests outside this machine').toEqual([])
+})

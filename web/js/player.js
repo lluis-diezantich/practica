@@ -1,4 +1,4 @@
-import WaveSurfer from 'https://unpkg.com/wavesurfer.js@7.12.12/dist/wavesurfer.esm.js'
+import WaveSurfer from '../vendor/wavesurfer.esm.js'
 
 import { $ } from './dom.js'
 import { countIn } from './metronome.js'
