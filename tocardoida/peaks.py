@@ -7,7 +7,7 @@ import json
 import threading
 from typing import TYPE_CHECKING
 
-from .library import STEMS, Song
+from .library import STEMS, Song, write_atomic
 
 if TYPE_CHECKING:
     import numpy as np
@@ -39,9 +39,7 @@ def write_peaks(song: Song, peaks: dict[str, bytes]) -> None:
         'rate': PEAKS_PER_SECOND,
         'stems': {name: base64.b64encode(peaks[name]).decode() for name in STEMS},
     }
-    tmp = song.peaks_file.with_suffix('.tmp')
-    tmp.write_text(json.dumps(payload))
-    tmp.replace(song.peaks_file)
+    write_atomic(song.peaks_file, json.dumps(payload))
 
 
 def ensure_peaks(song: Song) -> None:

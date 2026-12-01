@@ -301,3 +301,42 @@ test('works with no internet access', async ({ page }) => {
   await page.keyboard.press('Space')
   expect(external, 'the page made no requests outside this machine').toEqual([])
 })
+
+test('a section loop stays on its section when an earlier one is deleted', async ({ page }) => {
+  await openSong(page)
+  await blocks(page).nth(2).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Loop this section (chorus)' }).click()
+  await page.keyboard.press('Space')
+  const chorus = async () => (await blocks(page).filter({ hasText: 'chorus' }).boundingBox()).x
+  const loop = async () => (await loopBox(page).boundingBox()).x
+  expect(await loop()).toBeCloseTo(await chorus(), 0)
+  const saved = savedSections(page)
+  await blocks(page).first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await saved
+  await expect(blocks(page)).toHaveCount(3)
+  // The chorus is now third of three: the loop is still on it.
+  expect(await loop()).toBeCloseTo(await chorus(), 0)
+})
+
+test('undo in the BPM box undoes the typing, not a section edit', async ({ page }) => {
+  await openSong(page)
+  await blocks(page).first().dblclick()
+  const saved = savedSections(page)
+  await page.locator('input.rename').fill('Intro A')
+  await page.locator('input.rename').press('Enter')
+  await saved
+  await page.locator('#bpm').click()
+  await page.keyboard.press(undoKey)
+  await expect(blocks(page).first()).toHaveText('Intro A')
+})
+
+test('holding Space starts playback once', async ({ page }) => {
+  await openSong(page)
+  await page.keyboard.down('Space')
+  await page.keyboard.down('Space')
+  await page.keyboard.down('Space')
+  await page.keyboard.up('Space')
+  await expect.poll(() => playheadX(page)).toBeGreaterThan(2)
+  await page.keyboard.press('Space')
+})

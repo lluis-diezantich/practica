@@ -19,6 +19,12 @@ function bindPlayer() {
     else if (ws.isPlaying()) syncStems()
   })
   ws.on('interaction', () => setActive(null))
+  // A loop that ends where the song does: the song has stopped by itself, so start it again.
+  ws.on('finish', () => {
+    if (!state.active) return
+    ws.setTime(state.active.start)
+    ws.play()
+  })
   ws.on('play', () => {
     $('play').classList.add('playing')
     playStems()
@@ -75,20 +81,26 @@ function bindControls() {
 
 function onKeyDown(e) {
   if (e.target.classList?.contains('rename')) return
+  if (e.key === 'Enter' && e.target === $('bpm')) {
+    e.preventDefault()
+    applyBpm()
+    e.target.blur()
+    return
+  }
+  // Typing in a field keeps its own keys (undo included); a focused button or menu is pressed by Enter
+  // and Space rather than starting playback.
+  if (e.target.closest?.('input:not([type=checkbox]), textarea')) return
+  if ((e.key === 'Enter' || e.code === 'Space') && e.target.closest?.('button, select, [role=menuitem]')) return
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault()
     if (e.shiftKey) redo()
     else undo()
   } else if (e.code === 'Space') {
     e.preventDefault()
-    togglePlay()
+    // Holding Space down would toggle play over and over.
+    if (!e.repeat) togglePlay()
   } else if (e.key === 'Enter') {
     e.preventDefault()
-    if (e.target === $('bpm')) {
-      applyBpm()
-      e.target.blur()
-      return
-    }
     const start = state.active?.start ?? 0
     ws.setTime(start)
     const x = start * state.pps

@@ -43,6 +43,7 @@ def test_edits_round_trip(library: Library) -> None:
         [{'start': 0, 'end': 1, 'label': '  '}],
         [{'start': 0, 'end': 1, 'label': 'x' * 101}],
         [{'start': 0, 'end': 1}],
+        [{'start': 0, 'end': float('inf'), 'label': 'a'}],
     ],
 )
 def test_validate_segments_rejects_bad_input(segments: object) -> None:

@@ -1,7 +1,7 @@
 import { $, positioned } from './dom.js'
 import { renameSection, sectionMenu, setSectionsLive, commitSections } from './editor.js'
 import { closeMenu, openMenu } from './menu.js'
-import { barNumber, barsIn, beatAfter, beatAtOrBefore, nearestBeat } from './music.js'
+import { barNumber, barsIn, beatAfter, beatAtOrBefore, isDownbeat, nearestBeat } from './music.js'
 import { INITIAL_ZOOM, playFrom, ws } from './player.js'
 import { MIN_LEN, boundaryAt, colorOf, moveBoundary } from './sections.js'
 import { beats, downbeats, state } from './state.js'
@@ -80,9 +80,11 @@ export function renderLane() {
     }
     return block
   })
+  // A section loop follows its section by where it is, not its place in the list, which edits change.
   if (state.active?.section != null) {
-    const s = state.sections[state.active.section]
-    setActive(s ? { ...s, section: state.active.section } : null)
+    const { start, end } = state.active
+    const i = state.sections.findIndex((s) => s.start === start && s.end === end)
+    setActive(i >= 0 ? { ...state.sections[i], section: i } : { ...state.active, section: undefined })
   } else {
     setActive(state.active)
   }
@@ -125,9 +127,9 @@ export function layout() {
     if (i % labelEvery === 0) bar.append(Object.assign(document.createElement('span'), { textContent: i + 1 }))
   })
 
-  const downSet = new Set(db.map((t) => t.toFixed(3)))
   for (const t of beats()) {
-    const down = downSet.has(t.toFixed(3))
+    // The same test as the click's accent, so what's drawn is what's heard.
+    const down = isDownbeat(db, t)
     positioned(down ? 'beat down' : 'beat', beatLane, t * state.pps).style.height = down ? '26px' : '14px'
   }
 
@@ -166,6 +168,20 @@ function loopEdgeAt(t) {
   return inLoop(t) ? 'move' : null
 }
 
+// Follow a drag on `el` until the pointer is let go or the drag is cancelled; `end(ev, cancelled)`.
+function followDrag(el, e, move, end) {
+  el.setPointerCapture(e.pointerId)
+  const stop = (ev) => {
+    el.removeEventListener('pointermove', move)
+    el.removeEventListener('pointerup', stop)
+    el.removeEventListener('pointercancel', stop)
+    end(ev, ev.type === 'pointercancel')
+  }
+  el.addEventListener('pointermove', move)
+  el.addEventListener('pointerup', stop)
+  el.addEventListener('pointercancel', stop)
+}
+
 function dragLoop(e) {
   if (e.button !== 0 || !state.analysis) return
   const ruler = $('ruler')
@@ -174,7 +190,6 @@ function dragLoop(e) {
   const mode = loopEdgeAt(t0) ?? 'new'
   const orig = state.active && { ...state.active }
   let dragged = false
-  ruler.setPointerCapture(e.pointerId)
 
   const move = (ev) => {
     if (!dragged && Math.abs(ev.clientX - x0) < DRAG_PX) return
@@ -197,9 +212,11 @@ function dragLoop(e) {
       )
     }
   }
-  const up = (ev) => {
-    ruler.removeEventListener('pointermove', move)
-    ruler.removeEventListener('pointerup', up)
+  const up = (ev, cancelled) => {
+    if (cancelled) {
+      if (dragged) setActive(orig)
+      return
+    }
     if (!dragged) {
       const t = timeAt(ev.clientX)
       if (!inLoop(t)) setActive(null)
@@ -211,8 +228,7 @@ function dragLoop(e) {
       ws.setTime(state.active.start)
     }
   }
-  ruler.addEventListener('pointermove', move)
-  ruler.addEventListener('pointerup', up)
+  followDrag(ruler, e, move, up)
 }
 
 function dragBoundary(e) {
@@ -221,23 +237,23 @@ function dragBoundary(e) {
   if (!boundary) return
   e.preventDefault()
   const lane = $('lane')
-  lane.setPointerCapture(e.pointerId)
+  const x0 = e.clientX
   const before = state.sections
   let moved = false
 
   const move = (ev) => {
+    // A shaky click isn't a drag, and mustn't make an empty undo step.
+    if (!moved && Math.abs(ev.clientX - x0) < DRAG_PX) return
     moved = true
     setSectionsLive(moveBoundary(before, boundary, snap(timeAt(ev.clientX), ev.altKey), duration()))
   }
-  const up = () => {
-    lane.removeEventListener('pointermove', move)
-    lane.removeEventListener('pointerup', up)
+  const up = (_, cancelled) => {
     if (!moved) return
+    if (cancelled) return setSectionsLive(before)
     commitSections(state.sections, before)
     lane.addEventListener('click', (ev) => ev.stopPropagation(), { capture: true, once: true })
   }
-  lane.addEventListener('pointermove', move)
-  lane.addEventListener('pointerup', up)
+  followDrag(lane, e, move, up)
 }
 
 export function initTimeline() {

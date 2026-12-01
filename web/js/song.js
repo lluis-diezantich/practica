@@ -2,7 +2,7 @@ import { api, flash } from './api.js'
 import { $ } from './dom.js'
 import { flushSave, resetEditor } from './editor.js'
 import { formatTime } from './music.js'
-import { resetBpm, ws } from './player.js'
+import { resetBpm, stopPlayback, ws } from './player.js'
 import { fromAnalysis } from './sections.js'
 import { state } from './state.js'
 import { pollStems, unloadStems } from './stems.js'
@@ -11,8 +11,10 @@ import { clearTimeline, layout } from './timeline.js'
 const POLL_MS = 4000
 
 let busyTimer = null
+// Only one song's analysis is waited for at a time.
+let pollTimer = null
 
-function showBusy(kind, seconds) {
+function showBusy(kind, seconds, reason) {
   clearInterval(busyTimer)
   const busy = $('busy')
   const text = $('busyText')
@@ -23,6 +25,10 @@ function showBusy(kind, seconds) {
     error: 'Analysis failed — see the terminal running the server',
     queued: 'Waiting in line…',
     offline: 'Lost connection to the server — retrying…',
+  }
+  if (kind === 'error' && reason) {
+    text.textContent = `Analysis failed: ${reason}`
+    return
   }
   if (messages[kind]) {
     text.textContent = messages[kind]
@@ -59,19 +65,21 @@ export async function refreshLibrary() {
 }
 
 async function poll(id) {
+  clearTimeout(pollTimer)
   if (id !== state.songId) return
   let song
   try {
     song = await api(`/api/song/${id}`)
   } catch {
+    if (id !== state.songId) return
     showBusy('offline')
-    setTimeout(() => poll(id), POLL_MS)
+    pollTimer = setTimeout(() => poll(id), POLL_MS)
     return
   }
   if (id !== state.songId) return
   if (song.status !== 'done') {
-    showBusy(song.status === 'working' ? 'analyzing' : song.status, song.elapsed)
-    if (song.status !== 'error') setTimeout(() => poll(id), POLL_MS)
+    showBusy(song.status === 'working' ? 'analyzing' : song.status, song.elapsed, song.error)
+    if (song.status !== 'error') pollTimer = setTimeout(() => poll(id), POLL_MS)
     return
   }
   showBusy(null)
@@ -85,6 +93,8 @@ async function poll(id) {
 }
 
 export function openSong(id) {
+  clearTimeout(pollTimer)
+  stopPlayback()
   flushSave()
   resetEditor()
   unloadStems()

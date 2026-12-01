@@ -7,7 +7,8 @@ import { state } from './state.js'
 
 const STEMS = ['drums', 'bass', 'vocals', 'other']
 const COLORS = { drums: '#d99a6c', bass: '#b3d36b', vocals: '#e3b04b', other: '#a98fe0' }
-const DRIFT = 0.08
+// Further off than this, a stem is put back in step with the full mix.
+const DRIFT = 0.05
 const POLL_MS = 3000
 
 let stems = null
@@ -46,13 +47,14 @@ export function setStemRate(r) {
 export function syncStems(force = false) {
   const t = ws.getCurrentTime()
   each((a) => {
-    if (force || Math.abs(a.currentTime - t) > DRIFT) a.currentTime = t
+    // One still seeking reads as late; seeking it again would only make it stutter.
+    if (force || (!a.seeking && Math.abs(a.currentTime - t) > DRIFT)) a.currentTime = t
   })
 }
 
 export const playStems = () => {
   syncStems(true)
-  each((a) => a.play())
+  each((a) => a.play().catch(() => {}))
 }
 
 export const pauseStems = () => each((a) => a.pause())
@@ -116,6 +118,13 @@ function loadStems(id) {
     STEMS.map((n) => {
       const a = new Audio(`/api/song/${id}/stem/${n}`)
       a.preload = 'auto'
+      // One that won't load would leave the song silent (the full mix is muted): go back to the full mix.
+      a.addEventListener('error', () => {
+        if (id !== state.songId || !stems) return
+        flash(`Could not load the ${n} stem: playing the full mix instead.`)
+        unloadStems()
+        renderStems('error', 0, `the ${n} stem could not be loaded`)
+      })
       return [n, a]
     }),
   )
@@ -193,7 +202,7 @@ function message(...content) {
   return row
 }
 
-function renderStems(stemState, seconds) {
+function renderStems(stemState, seconds, reason) {
   const heads = $('stemHeads')
   const lanes = $('stemLanes')
   if (stemState === 'ready' && stems) {
@@ -210,7 +219,7 @@ function renderStems(stemState, seconds) {
     lanes.replaceChildren(message(spinner, text))
     return
   }
-  const start = button('', stemState === 'error' ? 'Stems failed — retry' : 'Separate stems', '')
+  const start = button('', stemState === 'error' ? 'Stems failed — retry' : 'Separate stems', reason ?? '')
   start.onclick = async () => {
     const id = state.songId
     try {
@@ -220,7 +229,9 @@ function renderStems(stemState, seconds) {
       flash(`Could not start stem separation: ${err.message}`)
     }
   }
-  lanes.replaceChildren(message(start))
+  const why =
+    stemState === 'error' && reason ? Object.assign(document.createElement('span'), { textContent: reason }) : null
+  lanes.replaceChildren(why ? message(start, why) : message(start))
 }
 
 export async function pollStems(id, known) {
@@ -235,7 +246,7 @@ export async function pollStems(id, known) {
   }
   if (id !== state.songId) return
   if (song.stems === 'ready' && !stems) loadStems(id)
-  renderStems(song.stems, song.stemsElapsed)
+  renderStems(song.stems, song.stemsElapsed, song.stemsError)
   if (song.stems === 'queued' || song.stems === 'working') {
     pollTimer = setTimeout(() => pollStems(id), POLL_MS)
   }

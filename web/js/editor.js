@@ -1,5 +1,5 @@
 import { api, flash } from './api.js'
-import { SEPARATOR, openMenu } from './menu.js'
+import { SEPARATOR, closeMenu, openMenu } from './menu.js'
 import { nearestBeat } from './music.js'
 import { playFrom, ws } from './player.js'
 import { History, clone, fromAnalysis, mergeNext, remove, rename, split } from './sections.js'
@@ -11,6 +11,8 @@ const SAVE_DELAY_MS = 400
 const history = new History()
 let saveTimer = null
 let pendingSave = null
+// Saves go one after another, so an older one can never land after a newer one (or after a revert).
+let saving = Promise.resolve()
 
 function save() {
   if (!state.songId) return
@@ -18,7 +20,9 @@ function save() {
   const url = `/api/song/${state.songId}/sections`
   const body = JSON.stringify(clone(state.sections))
   pendingSave = () =>
-    api(url, { method: 'PUT', body, keepalive: true }).catch((err) => flash(`Could not save edits: ${err.message}`))
+    (saving = saving
+      .then(() => api(url, { method: 'PUT', body, keepalive: true }))
+      .catch((err) => flash(`Could not save edits: ${err.message}`)))
   saveTimer = setTimeout(flushSave, SAVE_DELAY_MS)
 }
 
@@ -35,6 +39,8 @@ function dropPendingSave() {
 }
 
 function apply(next) {
+  // A menu opened before this change would act on sections that have moved.
+  closeMenu()
   state.sections = next
   state.edited = true
   renderLane()
@@ -68,6 +74,7 @@ export function resetEditor() {
 
 async function revert() {
   dropPendingSave()
+  await saving
   try {
     await api(`/api/song/${state.songId}/sections`, { method: 'DELETE' })
   } catch (err) {

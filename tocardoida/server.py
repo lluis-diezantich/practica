@@ -91,7 +91,7 @@ class Handler(BaseHTTPRequestHandler):
             self._json(415, {'error': str(e)})
         elif isinstance(e, InvalidInput):
             self._json(400, {'error': str(e)})
-        elif isinstance(e, (NotFound, FileNotFoundError)):
+        elif isinstance(e, NotFound):
             self._json(404, {'error': 'not found'})
         else:
             log.exception('unhandled error for %s %s', self.command, self.path, exc_info=e)
@@ -134,6 +134,8 @@ class Handler(BaseHTTPRequestHandler):
             'elapsed': app.jobs.elapsed('analyze', song.id),
             'stems': stems_state(app, song),
             'stemsElapsed': app.jobs.elapsed('stems', song.id),
+            'error': app.jobs.error('analyze', song.id),
+            'stemsError': app.jobs.error('stems', song.id),
         }
         if song.analyzed:
             out['analysis'] = song.analysis()
@@ -153,7 +155,8 @@ class Handler(BaseHTTPRequestHandler):
             song = app.library.song(parts[2])
             if not song.analyzed:
                 raise HttpError(409, 'song is not analyzed yet')
-            if not song.has_stems:
+            # An analysis still running makes the stems itself.
+            if not song.has_stems and app.jobs.state('analyze', song.id) != 'working':
                 app.jobs.enqueue('stems', song.id)
             self._json(200, {'ok': True})
             return True
@@ -184,7 +187,11 @@ class Handler(BaseHTTPRequestHandler):
             raise HttpError(411, 'Content-Length required')
         if int(length) > limit:
             raise HttpError(413, 'file too large')
-        return self.rfile.read(int(length))
+        data = self.rfile.read(int(length))
+        # The page went away mid-upload (a reload): don't keep half a song.
+        if len(data) != int(length):
+            raise HttpError(400, 'upload incomplete')
+        return data
 
     def _json(self, code: int, body: Any) -> None:
         data = json.dumps(body).encode()

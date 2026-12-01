@@ -21,13 +21,18 @@ function tick(when, accent) {
   osc.connect(gain).connect(ctx.destination)
   osc.start(when)
   osc.stop(when + 0.06)
+  return osc
 }
 
+// Returns a function that cancels it, silencing the clicks still to come.
 export function countIn(count, gapSeconds, onDone) {
   const start = audio().currentTime + 0.05
-  for (let i = 0; i < count; i++) tick(start + i * gapSeconds, i === 0)
+  const clicks = Array.from({ length: count }, (_, i) => tick(start + i * gapSeconds, i === 0))
   const timer = setTimeout(onDone, (count * gapSeconds + 0.05) * 1000)
-  return () => clearTimeout(timer)
+  return () => {
+    clearTimeout(timer)
+    for (const osc of clicks) osc.stop()
+  }
 }
 
 let nextBeat = 0
@@ -48,7 +53,9 @@ export function startMetronome(player, getRate) {
     const b = beats()
     const r = getRate()
     const now = audio().currentTime
-    while (nextBeat < b.length && b[nextBeat] < t + LOOKAHEAD * r) {
+    // The beat at the loop's end isn't clicked: the one at its start is, straight after.
+    const end = state.active ? state.active.end - 0.005 : Infinity
+    while (nextBeat < b.length && b[nextBeat] < t + LOOKAHEAD * r && b[nextBeat] < end) {
       const dt = (b[nextBeat] - t) / r
       if (dt > -0.02) tick(now + Math.max(0, dt), isDownbeat(downbeats(), b[nextBeat]))
       nextBeat++

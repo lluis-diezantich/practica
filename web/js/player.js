@@ -27,7 +27,8 @@ export const rate = () => ws.getPlaybackRate()
 let cancelCountIn = null
 
 export function startPlayback() {
-  if (cancelCountIn) return
+  // Already playing (a section clicked meanwhile): just go on from where it was moved to.
+  if (cancelCountIn || ws.isPlaying()) return
   if (!$('countIn').checked || !state.analysis) {
     ws.play()
     return
@@ -37,6 +38,13 @@ export function startPlayback() {
     cancelCountIn = null
     ws.play()
   })
+}
+
+// Stop playing, and any count-in still under way (when another song is opened).
+export function stopPlayback() {
+  cancelCountIn?.()
+  cancelCountIn = null
+  ws.pause()
 }
 
 export function togglePlay() {

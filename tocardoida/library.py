@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+import os
+import secrets
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +17,19 @@ MAX_LABEL = 100
 
 class NotFound(LookupError):
     pass
+
+
+def write_atomic(path: Path, data: bytes | str) -> None:
+    """Write a whole file or nothing: a crash mid-write leaves the old file (or none), never half of one."""
+    tmp = path.with_name(f'.{path.name}.{secrets.token_hex(4)}.tmp')
+    try:
+        if isinstance(data, str):
+            tmp.write_text(data)
+        else:
+            tmp.write_bytes(data)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 class InvalidInput(ValueError):
@@ -28,7 +45,7 @@ class Song:
     id: str
     dir: Path
 
-    @property
+    @cached_property
     def meta(self) -> dict[str, Any]:
         return json.loads((self.dir / 'meta.json').read_text())
 
@@ -76,7 +93,7 @@ class Song:
         return json.loads(self.edits_file.read_text()) if self.edits_file.exists() else None
 
     def save_edits(self, segments: list[dict[str, Any]]) -> None:
-        self.edits_file.write_text(json.dumps({'segments': validate_segments(segments)}))
+        write_atomic(self.edits_file, json.dumps({'segments': validate_segments(segments)}))
 
     def clear_edits(self) -> None:
         self.edits_file.unlink(missing_ok=True)
@@ -108,8 +125,9 @@ class Library:
         d = self.root / song_id
         if not (d / 'meta.json').exists():
             d.mkdir(parents=True, exist_ok=True)
-            (d / f'audio{ext}').write_bytes(data)
-            (d / 'meta.json').write_text(json.dumps({'name': Path(filename).stem, 'ext': ext}))
+            write_atomic(d / f'audio{ext}', data)
+            # Written last: a song only counts once it has its details.
+            write_atomic(d / 'meta.json', json.dumps({'name': Path(filename).stem, 'ext': ext}))
         return Song(song_id, d)
 
 
@@ -122,7 +140,7 @@ def validate_segments(segments: Any) -> list[dict[str, Any]]:
             raise InvalidInput('each section must be an object')
         start, end, label = seg.get('start'), seg.get('end'), seg.get('label')
         numbers = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (start, end))
-        if not numbers or not 0 <= start < end:
+        if not numbers or not all(math.isfinite(v) for v in (start, end)) or not 0 <= start < end:
             raise InvalidInput('section start/end must be numbers with 0 <= start < end')
         if not isinstance(label, str) or not label.strip() or len(label) > MAX_LABEL:
             raise InvalidInput(f'section label must be 1-{MAX_LABEL} characters')

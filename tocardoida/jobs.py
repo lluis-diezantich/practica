@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Literal
 
-from .library import STEMS, Library, Song
+from .library import STEMS, Library, Song, write_atomic
 from .peaks import compute_peaks, write_peaks
 
 log = logging.getLogger(__name__)
@@ -33,7 +33,8 @@ def encode_stem(wav: Path, mp3: Path) -> bytes:
     enc.set_in_sample_rate(sr)
     enc.set_channels(pcm.shape[1])
     enc.set_quality(2)
-    mp3.write_bytes(enc.encode(np.ascontiguousarray(pcm).tobytes()) + enc.flush())
+    # A stem only counts as made once all four files exist, so none may be left half written.
+    write_atomic(mp3, enc.encode(np.ascontiguousarray(pcm).tobytes()) + enc.flush())
     return compute_peaks(pcm, sr)
 
 
@@ -88,7 +89,16 @@ def run_allin1(kind: Kind, song: Song, work: Path) -> None:
             multiprocess=False,
             device='cpu',
         )
+        try:
+            encode_stems(demix_dir / 'htdemucs' / song.audio.stem, song)
+        except Exception as e:
+            raise StemsFailed(str(e) or type(e).__name__) from e
+        return
     encode_stems(demix_dir / 'htdemucs' / song.audio.stem, song)
+
+
+class StemsFailed(Exception):
+    """An analysis that worked, but whose stems couldn't be made."""
 
 
 def format_duration(seconds: float) -> str:
@@ -105,6 +115,7 @@ class Jobs:
         self._queue: queue.Queue[Key] = queue.Queue()
         self._state: dict[Key, State] = {}
         self._started: dict[Key, float] = {}
+        self._errors: dict[Key, str] = {}
         self._lock = threading.Lock()
 
     def enqueue(self, kind: Kind, song_id: str) -> None:
@@ -118,34 +129,56 @@ class Jobs:
     def state(self, kind: Kind, song_id: str) -> State | None:
         return self._state.get((kind, song_id))
 
+    def error(self, kind: Kind, song_id: str) -> str | None:
+        """Why the last job of this kind failed, for the page."""
+        return self._errors.get((kind, song_id))
+
+    def _set(self, key: Key, state: State, error: str | None = None) -> None:
+        with self._lock:
+            self._state[key] = state
+            if error is None:
+                self._errors.pop(key, None)
+            else:
+                self._errors[key] = error
+
     def elapsed(self, kind: Kind, song_id: str) -> int | None:
         key = (kind, song_id)
-        if self._state.get(key) != 'working':
+        started = self._started.get(key)
+        if self._state.get(key) != 'working' or started is None:
             return None
-        return round(time.time() - self._started[key])
+        return round(time.time() - started)
 
     def start(self) -> threading.Thread:
+        # Left over from a run that was stopped mid-job.
+        shutil.rmtree(self.library.work, ignore_errors=True)
         thread = threading.Thread(target=self._loop, name='jobs', daemon=True)
         thread.start()
         return thread
 
     def run_next(self) -> None:
         kind, song_id = key = self._queue.get()
-        self._state[key] = 'working'
         self._started[key] = time.time()
+        self._set(key, 'working')
         name = song_id
+        # A folder of its own: allin1 reuses files it finds, so another song's must never be there.
+        work = self.library.work / song_id
+        shutil.rmtree(work, ignore_errors=True)
         try:
             song = self.library.song(song_id)
             name = song.name
             log.info('▶ %s: %s', kind, name)
-            self.runner(kind, song, self.library.work)
-            self._state[key] = 'done'
+            self.runner(kind, song, work)
+            self._set(key, 'done')
             log.info('✔ %s finished: %s (%s)', kind, name, format_duration(time.time() - self._started[key]))
-        except Exception:
-            self._state[key] = 'error'
+        except StemsFailed as e:
+            self._set(key, 'done')
+            self._set(('stems', song_id), 'error', f'the stems could not be made: {e}')
+            log.exception('✘ stems failed after the analysis: %s', name)
+        except Exception as e:
+            self._set(key, 'error', str(e) or type(e).__name__)
             log.exception('✘ %s failed: %s', kind, name)
         finally:
-            shutil.rmtree(self.library.work, ignore_errors=True)
+            shutil.rmtree(work, ignore_errors=True)
 
     def _loop(self) -> None:
         while True:

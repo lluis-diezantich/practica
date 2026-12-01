@@ -163,3 +163,18 @@ def test_keeps_connections_open_but_closes_after_errors(client: Client) -> None:
     assert res.status == 404
     assert res.getheader('Connection') == 'close'
     conn.close()
+
+
+def test_a_cut_off_upload_is_not_kept(client: Client, library: Library) -> None:
+    import http.client
+
+    host, port = client.base.removeprefix('http://').split(':')
+    conn = http.client.HTTPConnection(host, int(port))
+    conn.putrequest('POST', '/api/upload?name=a.mp3')
+    conn.putheader('Content-Length', '1000')
+    conn.endheaders()
+    conn.send(b'only part of it')
+    conn.sock.shutdown(1)
+    assert conn.getresponse().status == 400
+    conn.close()
+    assert library.songs() == []
