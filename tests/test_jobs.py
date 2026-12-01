@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from tocardoida.jobs import Jobs, StemsFailed, format_duration, separate
-from tocardoida.library import Library, Song
+from practica.jobs import Jobs, StemsFailed, format_duration, separate
+from practica.library import Library, Song
 
 
 def test_job_runs_and_reports_done(library: Library) -> None:

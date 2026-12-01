@@ -9,9 +9,9 @@ from urllib.request import Request, urlopen
 
 import pytest
 
-from tocardoida.jobs import Jobs
-from tocardoida.library import Library
-from tocardoida.server import App
+from practica.jobs import Jobs
+from practica.library import Library
+from practica.server import App
 
 
 class Client:

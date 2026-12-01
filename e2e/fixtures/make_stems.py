@@ -7,7 +7,7 @@ from pathlib import Path
 import lameenc
 import numpy as np
 
-from tocardoida.peaks import PEAKS_PER_SECOND, compute_peaks
+from practica.peaks import PEAKS_PER_SECOND, compute_peaks
 
 RATE, SECONDS = 8000, 24
 OUT = Path(__file__).parent / 'stems'

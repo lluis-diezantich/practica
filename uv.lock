@@ -869,6 +869,49 @@ wheels = [
 ]
 
 [[package]]
+name = "practica"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "allin1" },
+    { name = "demucs" },
+    { name = "lameenc" },
+    { name = "madmom" },
+    { name = "natten" },
+    { name = "numpy" },
+    { name = "soundfile" },
+    { name = "torch" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "numpy" },
+    { name = "pytest" },
+    { name = "ruff" },
+    { name = "soundfile" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "allin1", specifier = "==1.1.0" },
+    { name = "demucs", specifier = "==4.1.0" },
+    { name = "lameenc", specifier = "==1.9.0" },
+    { name = "madmom", git = "https://github.com/CPJKU/madmom?rev=27f032e8947204902c675e5e341a3faf5dc86dae" },
+    { name = "natten", specifier = "==0.15.1" },
+    { name = "numpy", specifier = "<2" },
+    { name = "soundfile", specifier = "==0.14.0" },
+    { name = "torch", specifier = "==2.2.2" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "numpy", specifier = "<2" },
+    { name = "pytest", specifier = ">=8" },
+    { name = "ruff", specifier = ">=0.8" },
+    { name = "soundfile", specifier = "==0.14.0" },
+]
+
+[[package]]
 name = "pycparser"
 version = "3.11"
 source = { registry = "https://pypi.org/simple" }
@@ -1127,49 +1170,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/56/97/b4748951a683e369513691c8eea33d100298d556308dcb0ab66b132a67f0/threadpoolctl-3.8.0.tar.gz", hash = "sha256:01080674ad7ac6182429c918a79de92da789bb448acc02fc0b620b1abd6b6137", size = 39424, upload-time = "2026-11-05T11:08:51.112Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/54/1b/831f2de4840a25db1dd7b1afea433ccafe6bb10aca07e13264f2079462d0/threadpoolctl-3.8.0-py3-none-any.whl", hash = "sha256:f1b49c82704d50f13ffae019c727b0fa4f6791a58f48f06a09c45face1be66da", size = 32091, upload-time = "2026-11-05T11:08:49.773Z" },
-]
-
-[[package]]
-name = "tocardoida"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "allin1" },
-    { name = "demucs" },
-    { name = "lameenc" },
-    { name = "madmom" },
-    { name = "natten" },
-    { name = "numpy" },
-    { name = "soundfile" },
-    { name = "torch" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "numpy" },
-    { name = "pytest" },
-    { name = "ruff" },
-    { name = "soundfile" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "allin1", specifier = "==1.1.0" },
-    { name = "demucs", specifier = "==4.1.0" },
-    { name = "lameenc", specifier = "==1.9.0" },
-    { name = "madmom", git = "https://github.com/CPJKU/madmom?rev=27f032e8947204902c675e5e341a3faf5dc86dae" },
-    { name = "natten", specifier = "==0.15.1" },
-    { name = "numpy", specifier = "<2" },
-    { name = "soundfile", specifier = "==0.14.0" },
-    { name = "torch", specifier = "==2.2.2" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "numpy", specifier = "<2" },
-    { name = "pytest", specifier = ">=8" },
-    { name = "ruff", specifier = ">=0.8" },
-    { name = "soundfile", specifier = "==0.14.0" },
 ]
 
 [[package]]

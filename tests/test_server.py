@@ -1,7 +1,7 @@
 import pytest
 
-from tocardoida.jobs import Jobs
-from tocardoida.library import Library
+from practica.jobs import Jobs
+from practica.library import Library
 
 from .conftest import Client, make_analyzed
 
@@ -50,7 +50,7 @@ def test_upload_rejects_bad_files(client: Client, path: str, body: bytes, expect
 
 
 def test_upload_too_large(client: Client, monkeypatch: pytest.MonkeyPatch) -> None:
-    import tocardoida.server as server
+    import practica.server as server
 
     monkeypatch.setattr(server, 'MAX_UPLOAD', 4)
     code, _body = client.json('POST', '/api/upload?name=a.mp3', b'12345')

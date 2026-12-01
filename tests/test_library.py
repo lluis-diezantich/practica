@@ -1,6 +1,6 @@
 import pytest
 
-from tocardoida.library import InvalidInput, Library, NotFound, validate_segments
+from practica.library import InvalidInput, Library, NotFound, validate_segments
 
 
 def test_add_is_content_addressed(library: Library) -> None:

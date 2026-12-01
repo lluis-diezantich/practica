@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from tocardoida.library import STEMS, Library
-from tocardoida.peaks import PEAKS_PER_SECOND, compute_peaks, ensure_peaks
+from practica.library import STEMS, Library
+from practica.peaks import PEAKS_PER_SECOND, compute_peaks, ensure_peaks
 
 np = pytest.importorskip('numpy')
 sf = pytest.importorskip('soundfile')

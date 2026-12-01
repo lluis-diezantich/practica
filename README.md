@@ -1,6 +1,4 @@
-# Tocar d'oïda
-
-*Catalan for "playing by ear".*
+# Practica
 
 A local web app for practising along with a song. Open an audio file and it finds the sections (intro, verse, chorus…), bars, beats and tempo, and splits the song into drums, bass, vocals and other. Analysis runs on your machine with [allin1](https://github.com/mir-aidj/all-in-one), about 5–7 minutes per song.
 
@@ -19,7 +17,7 @@ Needs [uv](https://docs.astral.sh/uv/), and Node.js for development only.
 
 ```
 uv sync
-uv run tocardoida
+uv run practica
 ```
 
 Open <http://localhost:8000>. Songs are kept in `library/`; use `--port` and `--library <dir>` to change either.
@@ -35,7 +33,7 @@ uvx yt-dlp -x --audio-format mp3 -o song.mp3 "<youtube-url>"
 ## Project layout
 
 ```
-tocardoida/   Python server: HTTP API, song library, background analysis and stem separation
+practica/     Python server: HTTP API, song library, background analysis and stem separation
 web/          The page: plain HTML, CSS and JavaScript modules, no build step (wavesurfer.js in vendor/)
 tests/        pytest tests for the server
 e2e/          Playwright browser tests and their generated test song

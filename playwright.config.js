@@ -27,7 +27,7 @@ export default defineConfig({
   ],
   // The server only needs the standard library, so it runs without the project's (heavy) environment.
   webServer: {
-    command: `node e2e/make-fixture.mjs e2e/.library && uv run --no-project --python 3.10 python -m tocardoida --port ${PORT} --library e2e/.library`,
+    command: `node e2e/make-fixture.mjs e2e/.library && uv run --no-project --python 3.10 python -m practica --port ${PORT} --library e2e/.library`,
     url: `http://127.0.0.1:${PORT}/api/library`,
     reuseExistingServer: false,
     timeout: 60_000,
