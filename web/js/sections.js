@@ -4,14 +4,14 @@ const HIDDEN_LABELS = new Set(['start', 'end'])
 const JOIN_EPS = 1e-3
 
 const COLORS = {
-  intro: '#8ecae6',
-  verse: '#90be6d',
-  chorus: '#f9c74f',
-  bridge: '#f8961e',
-  solo: '#f94144',
-  inst: '#c77dff',
-  break: '#adb5bd',
-  outro: '#577590',
+  intro: '#8fa8e8',
+  verse: '#b3d36b',
+  chorus: '#e3b04b',
+  bridge: '#d99a6c',
+  solo: '#e88aa8',
+  inst: '#a98fe0',
+  break: '#9a9890',
+  outro: '#6cc9d9',
 }
 
 export const colorOf = (label) => COLORS[label.toLowerCase()] ?? '#666'

@@ -7,7 +7,7 @@ import { applyBpm, rate, resetBpm, togglePlay, ws } from './player.js'
 import { openSong, refreshLibrary, upload } from './song.js'
 import { applyGains, drawLanes, pauseStems, playStems, syncStems } from './stems.js'
 import { state } from './state.js'
-import { applyScroll, highlightPlaying, initTimeline, layout, movePlayhead, setActive, zoomBy } from './timeline.js'
+import { applyScroll, highlightPlaying, initTimeline, layout, movePlayhead, setActive } from './timeline.js'
 
 const SAVED_SLIDERS = ['musicVol', 'clickVol']
 
@@ -20,10 +20,14 @@ function bindPlayer() {
   })
   ws.on('interaction', () => setActive(null))
   ws.on('play', () => {
+    $('play').classList.add('playing')
     playStems()
     resetMetronome(ws.getCurrentTime())
   })
-  ws.on('pause', pauseStems)
+  ws.on('pause', () => {
+    $('play').classList.remove('playing')
+    pauseStems()
+  })
   ws.on('seeking', (t) => {
     syncStems(true)
     resetMetronome(t)
@@ -45,8 +49,6 @@ function bindPlayer() {
 
 function bindControls() {
   $('play').onclick = togglePlay
-  $('zoomIn').onclick = () => zoomBy(1.5)
-  $('zoomOut').onclick = () => zoomBy(1 / 1.5)
   $('bpm').oninput = applyBpm
   $('bpmReset').onclick = resetBpm
   $('library').onchange = (e) => {

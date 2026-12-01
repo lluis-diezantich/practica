@@ -148,8 +148,6 @@ export function setZoom(level, clientX) {
   ws.setScroll(t * state.pps - offset)
 }
 
-export const zoomBy = (factor) => setZoom(zoomLevel * factor)
-
 function onWheel(e) {
   if (e.target.closest('.knob')) return
   if (e.ctrlKey) {

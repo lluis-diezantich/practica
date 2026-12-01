@@ -6,7 +6,7 @@ import { ws } from './player.js'
 import { state } from './state.js'
 
 const STEMS = ['drums', 'bass', 'vocals', 'other']
-const COLORS = { drums: '#f9844a', bass: '#90be6d', vocals: '#f9c74f', other: '#c77dff' }
+const COLORS = { drums: '#d99a6c', bass: '#b3d36b', vocals: '#e3b04b', other: '#a98fe0' }
 const DRIFT = 0.08
 const POLL_MS = 3000
 

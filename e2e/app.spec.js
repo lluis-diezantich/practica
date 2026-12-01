@@ -4,6 +4,14 @@ import { SONG_ID, STEMS_SONG_ID } from './make-fixture.mjs'
 
 const blocks = (page) => page.locator('#lane .block')
 const loopBox = (page) => page.locator('#loopBox')
+// A trackpad pinch arrives as a wheel event with Ctrl held.
+const zoomIn = async (page, times = 1) => {
+  const box = await page.locator('#waveform').boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.keyboard.down('Control')
+  for (let i = 0; i < times; i++) await page.mouse.wheel(0, -40)
+  await page.keyboard.up('Control')
+}
 const playheadX = (page) => page.locator('#playhead').evaluate((el) => parseFloat(el.style.left) || 0)
 const scrollX = (page) => page.locator('#lane').evaluate((el) => el.style.transform)
 const undoKey = 'ControlOrMeta+z'
@@ -115,7 +123,7 @@ test('dragging a section boundary moves it and snaps to a beat', async ({ page }
 test('section loop from the menu; Enter returns to the loop start, Stop looping clears it', async ({ page }) => {
   await openSong(page)
   // Zoom in so the timeline is wider than the screen and can scroll.
-  for (let i = 0; i < 3; i++) await page.locator('#zoomIn').click()
+  await zoomIn(page, 3)
   await expect(loopBox(page)).toBeHidden()
   await blocks(page).nth(2).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Loop this section (chorus)' }).click()
@@ -161,10 +169,10 @@ test('dragging on the ruler creates a loop without starting playback', async ({ 
   expect(await playheadX(page)).toBe(x)
 })
 
-test('zoom buttons and BPM change the view and speed', async ({ page }) => {
+test('pinching zooms, and BPM changes the speed', async ({ page }) => {
   await openSong(page)
   const before = (await page.locator('#lane').boundingBox()).width
-  await page.locator('#zoomIn').click()
+  await zoomIn(page)
   await expect.poll(async () => (await page.locator('#lane').boundingBox()).width).toBeGreaterThan(before)
 
   await page.locator('#bpm').fill('132')
@@ -240,7 +248,7 @@ test('stem lanes redraw when zooming', async ({ page }) => {
   await openStemsSong(page)
   const snapshot = () => page.locator('.stem-lane[data-stem="drums"] canvas').evaluate((c) => c.toDataURL())
   const before = await snapshot()
-  await page.locator('#zoomIn').click()
+  await zoomIn(page)
   await expect.poll(snapshot).not.toBe(before)
 })
 
