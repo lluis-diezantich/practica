@@ -41,6 +41,8 @@ uvx yt-dlp -x --audio-format mp3 -o song.mp3 "<youtube-url>"
 
 ## Use
 
+Press **?** (or the ? button) for a list of the keys and gestures.
+
 - Space: play / pause. Enter: back to the start of the loop, or of the song when there's no loop. Cmd+Z / Cmd+Shift+Z: undo / redo section edits.
 - Click a section to play from it. Right-click it to loop, rename, split, merge, delete, or revert to the detected sections.
 - Double-click a section to rename it. Drag the line between two sections to move it.

@@ -2,6 +2,7 @@ import { $ } from './dom.js'
 import { flushSave, redo, undo } from './editor.js'
 import { knob } from './knob.js'
 import { closeMenu } from './menu.js'
+import { toggleShortcuts } from './shortcuts.js'
 import { resetMetronome, startMetronome } from './metronome.js'
 import { applyBpm, rate, resetBpm, togglePlay, ws } from './player.js'
 import { openSong, refreshLibrary, upload } from './song.js'
@@ -55,6 +56,7 @@ function bindPlayer() {
 
 function bindControls() {
   $('play').onclick = togglePlay
+  $('help').onclick = toggleShortcuts
   $('bpm').oninput = applyBpm
   $('bpmReset').onclick = resetBpm
   $('library').onchange = (e) => {
@@ -81,6 +83,11 @@ function bindControls() {
 
 function onKeyDown(e) {
   if (e.target.classList?.contains('rename')) return
+  // With the shortcuts list open, keys only close it.
+  if (e.target.closest?.('dialog')) {
+    if (e.key === '?') toggleShortcuts()
+    return
+  }
   if (e.key === 'Enter' && e.target === $('bpm')) {
     e.preventDefault()
     applyBpm()
@@ -108,6 +115,9 @@ function onKeyDown(e) {
     if (!visible) ws.setScroll(Math.max(0, x - 40))
   } else if (e.key === 'Escape') {
     closeMenu()
+  } else if (e.key === '?') {
+    e.preventDefault()
+    toggleShortcuts()
   }
 }
 

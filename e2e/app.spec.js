@@ -340,3 +340,20 @@ test('holding Space starts playback once', async ({ page }) => {
   await expect.poll(() => playheadX(page)).toBeGreaterThan(2)
   await page.keyboard.press('Space')
 })
+
+test('? shows the shortcuts, and Esc or ? hides them', async ({ page }) => {
+  await openSong(page)
+  const list = page.locator('dialog.shortcuts')
+  await page.keyboard.press('?')
+  await expect(list).toBeVisible()
+  await expect(list).toContainText('Drag on the bar numbers')
+  // Keys don't reach the song behind it.
+  await page.keyboard.press('Space')
+  expect(await playheadX(page)).toBe(0)
+  await page.keyboard.press('Escape')
+  await expect(list).toBeHidden()
+  await page.getByRole('button', { name: 'Shortcuts' }).click()
+  await expect(list).toBeVisible()
+  await page.keyboard.press('?')
+  await expect(list).toBeHidden()
+})

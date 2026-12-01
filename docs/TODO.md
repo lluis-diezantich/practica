@@ -10,7 +10,6 @@ Suggested next: the features you want.
 
 ## Features
 
-- **A shortcuts list** on ?, as in Overdub.
 - **Speed trainer:** start a loop slow and speed it up a little each time round, up to the song's tempo.
 - **Transpose:** change the key without changing the speed.
 - **Practice mix export:** save the song without one or more stems (for example without the bass) as MP3, to play along with elsewhere, or import into Overdub as a backing track.
@@ -49,3 +48,4 @@ Suggested next: the features you want.
     - A shaky click on a boundary isn't an edit.
     - A song's details are read once.
     - Only a missing song or file is reported as "not found".
+- **A shortcuts list** on ? (or the ? button), as in Overdub.
