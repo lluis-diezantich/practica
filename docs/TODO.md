@@ -49,3 +49,4 @@ Suggested next: the features you want.
     - A song's details are read once.
     - Only a missing song or file is reported as "not found".
 - **A shortcuts list** on ? (or the ? button), as in Overdub.
+- **The loop works as in Overdub** (D10): it stays until removed, a click or L turns it off and on, a double-click removes it, and clicking elsewhere keeps it.

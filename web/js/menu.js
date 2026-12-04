@@ -10,6 +10,10 @@ export function openMenu(items, x, y) {
       const row = document.createElement('div')
       row.setAttribute('role', 'menuitem')
       row.textContent = item.label
+      if (item.disabled) {
+        row.setAttribute('aria-disabled', 'true')
+        return row
+      }
       row.onclick = () => {
         closeMenu()
         item.run()

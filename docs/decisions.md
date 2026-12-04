@@ -37,3 +37,8 @@ When encoding stems the server also saves each stem's loudness in 1/200 s steps 
 ## D9 — Ship wavesurfer.js in the repo instead of loading it from a CDN (2026-11-28, accepted)
 
 `web/vendor/wavesurfer.esm.js` (7.12.12, byte-identical to the npm package, BSD-3 license alongside) is served by the app itself, so the page works with no internet, can't change underneath us, and doesn't contact a third party on every load. To upgrade, replace the file from the npm package and update this entry.
+
+## D10 — The loop works as in Overdub (2026-12-04, accepted)
+
+A loop stays until it's removed, and can be turned off and on: a click on it, L, or the menu on the bar numbers turns it off (it stays on screen, greyed out, and doesn't repeat) or on again; a double-click or "Remove loop" removes it. Clicking elsewhere on the bar numbers, on the waveform or on a section moves the playhead and keeps the loop. Making or moving a loop while playing doesn't stop playback; if the playhead is outside it, it goes to the loop's start. Pressing play with the loop on and the playhead outside it starts at the loop; played from after the loop, the song goes straight on. "Loop this section" in the section menu still makes a loop of that section.
+

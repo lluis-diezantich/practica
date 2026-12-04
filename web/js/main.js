@@ -8,21 +8,25 @@ import { applyBpm, rate, resetBpm, togglePlay, ws } from './player.js'
 import { openSong, refreshLibrary, upload } from './song.js'
 import { applyGains, drawLanes, pauseStems, playStems, syncStems } from './stems.js'
 import { state } from './state.js'
-import { applyScroll, highlightPlaying, initTimeline, layout, movePlayhead, setActive } from './timeline.js'
+import { applyScroll, highlightPlaying, initTimeline, layout, movePlayhead, toggleLoop } from './timeline.js'
 
 const SAVED_SLIDERS = ['musicVol', 'clickVol']
+// Where playback was at the last update, to see it cross the loop's end.
+let lastTime = 0
 
 function bindPlayer() {
   ws.on('timeupdate', (t) => {
     movePlayhead(t)
     highlightPlaying(t)
-    if (state.active && t >= state.active.end) ws.setTime(state.active.start)
+    // Back to the loop's start when playback reaches its end; played from after it, it goes straight on.
+    const loop = state.active
+    if (loop && lastTime < loop.end && t >= loop.end) ws.setTime(loop.start)
     else if (ws.isPlaying()) syncStems()
+    lastTime = t
   })
-  ws.on('interaction', () => setActive(null))
   // A loop that ends where the song does: the song has stopped by itself, so start it again.
   ws.on('finish', () => {
-    if (!state.active) return
+    if (!state.active || lastTime < state.active.start) return
     ws.setTime(state.active.start)
     ws.play()
   })
@@ -36,6 +40,7 @@ function bindPlayer() {
     pauseStems()
   })
   ws.on('seeking', (t) => {
+    lastTime = t
     syncStems(true)
     resetMetronome(t)
   })
@@ -115,6 +120,9 @@ function onKeyDown(e) {
     if (!visible) ws.setScroll(Math.max(0, x - 40))
   } else if (e.key === 'Escape') {
     closeMenu()
+  } else if (e.key === 'l' && !e.metaKey && !e.ctrlKey) {
+    e.preventDefault()
+    toggleLoop()
   } else if (e.key === '?') {
     e.preventDefault()
     toggleShortcuts()

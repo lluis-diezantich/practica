@@ -1,6 +1,6 @@
 import { $, positioned } from './dom.js'
 import { renameSection, sectionMenu, setSectionsLive, commitSections } from './editor.js'
-import { closeMenu, openMenu } from './menu.js'
+import { openMenu } from './menu.js'
 import { barNumber, barsIn, beatAfter, beatAtOrBefore, isDownbeat, nearestBeat } from './music.js'
 import { INITIAL_ZOOM, playFrom, ws } from './player.js'
 import { MIN_LEN, boundaryAt, colorOf, moveBoundary } from './sections.js'
@@ -27,7 +27,7 @@ export const timeAt = (clientX) =>
   Math.min(duration(), Math.max(0, (clientX - track().getBoundingClientRect().left + ws.getScroll()) / state.pps))
 
 const snap = (t, free) => (free ? t : nearestBeat(beats(), t, duration()))
-const inLoop = (t) => state.active && t >= state.active.start && t < state.active.end
+const inLoop = (t) => state.loop && t >= state.loop.start && t < state.loop.end
 
 export const makeLoop = (start, end) => ({
   start,
@@ -43,13 +43,34 @@ export function applyScroll() {
   })
 }
 
-export function setActive(loop) {
-  state.active = loop
+// Make `loop` the loop, turned on (or, with null, remove it).
+export function setActive(loop, on = true) {
+  state.loop = loop
+  state.active = loop && on ? loop : null
+  drawLoop()
+}
+
+// Turn the loop off and on again; while off it stays on screen, greyed out, and doesn't repeat.
+export function toggleLoop() {
+  if (state.loop) setActive(state.loop, !state.active)
+}
+
+function drawLoop() {
   const box = $('loopBox')
+  const loop = state.loop
   box.style.display = loop ? 'block' : 'none'
+  box.classList.toggle('off', Boolean(loop) && !state.active)
   if (!loop) return
   box.style.left = `${loop.start * state.pps}px`
   box.style.width = `${(loop.end - loop.start) * state.pps}px`
+}
+
+// A loop going on while playing, with the playhead outside it, takes the playhead to its start.
+function enterLoop() {
+  const t = ws.getCurrentTime()
+  if (ws.isPlaying() && state.active && (t < state.active.start || t >= state.active.end)) {
+    ws.setTime(state.active.start)
+  }
 }
 
 export const loopSection = (i) => setActive({ ...state.sections[i], section: i })
@@ -65,10 +86,7 @@ export function renderLane() {
     let clickTimer
     block.onclick = () => {
       clearTimeout(clickTimer)
-      clickTimer = setTimeout(() => {
-        setActive(null)
-        playFrom(s.start)
-      }, DBLCLICK_MS)
+      clickTimer = setTimeout(() => playFrom(s.start), DBLCLICK_MS)
     }
     block.ondblclick = () => {
       clearTimeout(clickTimer)
@@ -81,12 +99,13 @@ export function renderLane() {
     return block
   })
   // A section loop follows its section by where it is, not its place in the list, which edits change.
-  if (state.active?.section != null) {
-    const { start, end } = state.active
+  const on = Boolean(state.active)
+  if (state.loop?.section != null) {
+    const { start, end } = state.loop
     const i = state.sections.findIndex((s) => s.start === start && s.end === end)
-    setActive(i >= 0 ? { ...state.sections[i], section: i } : { ...state.active, section: undefined })
+    setActive(i >= 0 ? { ...state.sections[i], section: i } : { ...state.loop, section: undefined }, on)
   } else {
-    setActive(state.active)
+    setActive(state.loop, on)
   }
 }
 
@@ -162,9 +181,9 @@ function onWheel(e) {
 }
 
 function loopEdgeAt(t) {
-  if (!state.active) return null
-  if (Math.abs(t - state.active.start) * state.pps < EDGE_PX) return 'start'
-  if (Math.abs(t - state.active.end) * state.pps < EDGE_PX) return 'end'
+  if (!state.loop) return null
+  if (Math.abs(t - state.loop.start) * state.pps < EDGE_PX) return 'start'
+  if (Math.abs(t - state.loop.end) * state.pps < EDGE_PX) return 'end'
   return inLoop(t) ? 'move' : null
 }
 
@@ -188,7 +207,8 @@ function dragLoop(e) {
   const x0 = e.clientX
   const t0 = timeAt(x0)
   const mode = loopEdgeAt(t0) ?? 'new'
-  const orig = state.active && { ...state.active }
+  const orig = state.loop && { ...state.loop }
+  const wasOn = Boolean(state.active)
   let dragged = false
 
   const move = (ev) => {
@@ -214,18 +234,15 @@ function dragLoop(e) {
   }
   const up = (ev, cancelled) => {
     if (cancelled) {
-      if (dragged) setActive(orig)
+      if (dragged) setActive(orig, wasOn)
       return
     }
+    // A click on the loop turns it off and on; anywhere else on the ruler it moves the playhead.
     if (!dragged) {
-      const t = timeAt(ev.clientX)
-      if (!inLoop(t)) setActive(null)
-      ws.setTime(t)
-    } else if (mode === 'new') {
-      ws.pause()
-      ws.setTime(state.active.start)
-    } else if (!inLoop(ws.getCurrentTime())) {
-      ws.setTime(state.active.start)
+      if (mode === 'new') ws.setTime(timeAt(ev.clientX))
+      else toggleLoop()
+    } else {
+      enterLoop()
     }
   }
   followDrag(ruler, e, move, up)
@@ -265,13 +282,24 @@ export function initTimeline() {
     if (!e.buttons) ruler.style.cursor = CURSORS[loopEdgeAt(timeAt(e.clientX))] ?? 'pointer'
   })
   ruler.addEventListener('pointerdown', dragLoop)
+  ruler.addEventListener('dblclick', (e) => {
+    if (inLoop(timeAt(e.clientX))) setActive(null)
+  })
   ruler.addEventListener('contextmenu', (e) => {
     e.preventDefault()
-    if (inLoop(timeAt(e.clientX))) {
-      openMenu([{ label: 'Stop looping', run: () => setActive(null) }], e.clientX, e.clientY)
-    } else {
-      closeMenu()
-    }
+    const loop = state.loop
+    openMenu(
+      [
+        {
+          label: state.active ? 'Turn loop off' : 'Turn loop on',
+          disabled: !loop,
+          run: () => (toggleLoop(), enterLoop()),
+        },
+        { label: 'Remove loop', disabled: !loop, run: () => setActive(null) },
+      ],
+      e.clientX,
+      e.clientY,
+    )
   })
 
   lane.addEventListener('pointermove', (e) => {

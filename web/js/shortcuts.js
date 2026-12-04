@@ -4,6 +4,7 @@ const SHORTCUTS = [
     [
       ['Space', 'Play or pause'],
       ['Enter', 'Back to the start of the loop, or of the song'],
+      ['Click the bar numbers', 'Move the playhead'],
       ['Click a section', 'Play from it'],
       ['BPM box', 'Change the speed without changing the pitch'],
     ],
@@ -13,6 +14,9 @@ const SHORTCUTS = [
     [
       ['Drag on the bar numbers', 'Make a loop (Alt: without snapping to beats)'],
       ['Drag its edges or middle', 'Change it'],
+      ['L, or click the loop', 'Turn it off and on (it stays, greyed out)'],
+      ['Double-click the loop', 'Remove it'],
+      ['Right-click the bar numbers', 'Turn the loop off or on, remove it'],
       ['Right-click a section', 'Loop it, or stop looping'],
     ],
   ],

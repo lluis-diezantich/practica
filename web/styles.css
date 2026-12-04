@@ -334,6 +334,16 @@ label.button.primary {
   box-sizing: border-box;
 }
 
+/* A loop turned off stays on screen, greyed out. */
+#loopBox.off {
+  background: rgb(154 152 144 / 5%);
+  border-color: var(--muted);
+}
+
+#loopBox.off::before {
+  background: rgb(154 152 144 / 25%);
+}
+
 #loopBox::before {
   content: '';
   position: absolute;
@@ -384,7 +394,12 @@ label.button.primary {
   white-space: nowrap;
 }
 
-#ctx [role='menuitem']:hover {
+#ctx [role='menuitem'][aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+#ctx [role='menuitem']:not([aria-disabled='true']):hover {
   background: rgb(108 195 168 / 0.15);
   color: var(--text);
 }

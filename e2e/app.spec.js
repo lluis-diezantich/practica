@@ -357,3 +357,50 @@ test('? shows the shortcuts, and Esc or ? hides them', async ({ page }) => {
   await page.keyboard.press('?')
   await expect(list).toBeHidden()
 })
+
+// A loop made by dragging on the bar numbers, as in Overdub.
+async function rulerLoop(page) {
+  const ruler = await page.locator('#ruler').boundingBox()
+  const y = ruler.y + ruler.height / 2
+  await page.mouse.move(ruler.x + 200, y)
+  await page.mouse.down()
+  await page.mouse.move(ruler.x + 420, y, { steps: 5 })
+  await page.mouse.up()
+  await expect(loopBox(page)).toBeVisible()
+  return { ruler, y, middle: ruler.x + 310 }
+}
+
+test('the loop turns off and on with a click or L, and a double-click removes it', async ({ page }) => {
+  await openSong(page)
+  const { y, middle } = await rulerLoop(page)
+  await page.mouse.click(middle, y)
+  await expect(loopBox(page)).toHaveClass(/off/)
+  await page.keyboard.press('l')
+  await expect(loopBox(page)).not.toHaveClass(/off/)
+  await page.mouse.click(middle, y, { button: 'right' })
+  await page.getByRole('menuitem', { name: 'Turn loop off' }).click()
+  await expect(loopBox(page)).toHaveClass(/off/)
+  await page.mouse.dblclick(middle, y)
+  await expect(loopBox(page)).toBeHidden()
+  await page.mouse.click(middle, y, { button: 'right' })
+  await expect(page.getByRole('menuitem', { name: 'Remove loop' })).toHaveAttribute('aria-disabled', 'true')
+})
+
+test('clicking elsewhere keeps the loop, and playing from outside it starts at the loop', async ({ page }) => {
+  await openSong(page)
+  const { ruler, y } = await rulerLoop(page)
+  const loopStart = await loopBox(page).evaluate((el) => parseFloat(el.style.left))
+  // A click on the bar numbers outside the loop only moves the playhead.
+  await page.mouse.click(ruler.x + 60, y)
+  await expect(loopBox(page)).toBeVisible()
+  expect(await playheadX(page)).toBeLessThan(loopStart)
+  // Clicking a section plays from it; the loop stays.
+  await blocks(page).first().click()
+  await expect.poll(() => playheadX(page)).toBeGreaterThan(0)
+  await expect(loopBox(page)).toBeVisible()
+  await page.keyboard.press('Space')
+  await page.mouse.click(ruler.x + 60, y)
+  await page.keyboard.press('Space')
+  await expect.poll(() => playheadX(page)).toBeGreaterThanOrEqual(loopStart - 1)
+  await page.keyboard.press('Space')
+})

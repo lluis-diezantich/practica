@@ -54,6 +54,10 @@ export function togglePlay() {
   } else if (ws.isPlaying()) {
     ws.pause()
   } else {
+    // With the loop on and the playhead outside it, playing starts at the loop.
+    const loop = state.active
+    const t = ws.getCurrentTime()
+    if (loop && (t < loop.start || t >= loop.end)) ws.setTime(loop.start)
     startPlayback()
   }
 }
