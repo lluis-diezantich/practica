@@ -74,7 +74,10 @@ export function stemsReady() {
   )
 }
 
-export const pauseStems = () => each((a) => a.pause())
+export function pauseStems() {
+  each((a) => a.pause())
+  syncStems(true)
+}
 
 function drawLane(canvas, data, rate, color, dim) {
   const dpr = devicePixelRatio || 1
