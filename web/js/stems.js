@@ -7,7 +7,7 @@ import { state } from './state.js'
 
 const STEMS = ['drums', 'bass', 'vocals', 'other']
 const COLORS = { drums: '#d99a6c', bass: '#b3d36b', vocals: '#e3b04b', other: '#a98fe0' }
-// Further off than this, a stem is put back in step with the full mix.
+// Further off than this, a stem is put back in step with the drums, and the full mix follows them.
 const DRIFT = 0.05
 const POLL_MS = 3000
 
@@ -44,12 +44,26 @@ export function setStemRate(r) {
   })
 }
 
+const master = () => stems?.[STEMS[0]]
+
 export function syncStems(force = false) {
   const t = ws.getCurrentTime()
+  if (force) return each((a) => (a.currentTime = t))
+  const m = master()
+  // One still seeking reads as late; seeking it again would only make it stutter.
+  // The full mix seeking is a jump of its own, which followSeek hands on to the stems.
+  if (!m || m.seeking || ws.getMediaElement().seeking) return
+  const ref = m.currentTime
+  // The full mix is muted, so moving it is silent: it follows the stems rather than leading them.
+  if (Math.abs(ref - t) > DRIFT) ws.setTime(ref)
   each((a) => {
-    // One still seeking reads as late; seeking it again would only make it stutter.
-    if (force || (!a.seeking && Math.abs(a.currentTime - t) > DRIFT)) a.currentTime = t
+    if (a !== m && !a.seeking && Math.abs(a.currentTime - ref) > DRIFT) a.currentTime = ref
   })
+}
+
+// A seek of the full mix the stems didn't cause.
+export function followSeek(t) {
+  if (stems && Math.abs(master().currentTime - t) > DRIFT) syncStems(true)
 }
 
 export const playStems = () => {

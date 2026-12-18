@@ -6,7 +6,7 @@ import { toggleShortcuts } from './shortcuts.js'
 import { resetMetronome, startMetronome } from './metronome.js'
 import { applyBpm, rate, resetBpm, togglePlay, ws } from './player.js'
 import { openSong, refreshLibrary, upload } from './song.js'
-import { applyGains, drawLanes, pauseStems, playStems, syncStems } from './stems.js'
+import { applyGains, drawLanes, followSeek, pauseStems, playStems, syncStems } from './stems.js'
 import { state } from './state.js'
 import { applyScroll, highlightPlaying, initTimeline, layout, movePlayhead, toggleLoop, zoomToFit } from './timeline.js'
 
@@ -41,7 +41,7 @@ function bindPlayer() {
   })
   ws.on('seeking', (t) => {
     lastTime = t
-    syncStems(true)
+    followSeek(t)
     resetMetronome(t)
   })
   ws.on('scroll', () => {
