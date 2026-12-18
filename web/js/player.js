@@ -4,7 +4,7 @@ import { $ } from './dom.js'
 import { countIn } from './metronome.js'
 import { beatsPerBar, medianBeatGap } from './music.js'
 import { beats, state } from './state.js'
-import { setStemRate } from './stems.js'
+import { setStemRate, stemsReady } from './stems.js'
 
 export const INITIAL_ZOOM = 40
 const BPM_MIN = 20
@@ -25,10 +25,14 @@ export const ws = WaveSurfer.create({
 export const rate = () => ws.getPlaybackRate()
 
 let cancelCountIn = null
+let buffering = false
 
-export function startPlayback() {
+export async function startPlayback() {
   // Already playing (a section clicked meanwhile): just go on from where it was moved to.
-  if (cancelCountIn || ws.isPlaying()) return
+  if (cancelCountIn || ws.isPlaying() || buffering) return
+  buffering = true
+  await stemsReady()
+  buffering = false
   if (!$('countIn').checked || !state.analysis) {
     ws.play()
     return

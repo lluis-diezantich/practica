@@ -53,8 +53,25 @@ export function syncStems(force = false) {
 }
 
 export const playStems = () => {
-  syncStems(true)
+  syncStems()
   each((a) => a.play().catch(() => {}))
+}
+
+// Resolves once every stem has buffered enough to play through from where it is.
+export function stemsReady() {
+  if (!stems) return Promise.resolve()
+  syncStems()
+  return Promise.all(
+    Object.values(stems).map((a) =>
+      a.readyState >= HTMLMediaElement.HAVE_ENOUGH_DATA && !a.seeking
+        ? null
+        : new Promise((ok) => {
+            a.addEventListener('canplaythrough', ok, { once: true })
+            a.addEventListener('error', ok, { once: true })
+            setTimeout(ok, 3000)
+          }),
+    ),
+  )
 }
 
 export const pauseStems = () => each((a) => a.pause())
