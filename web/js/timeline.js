@@ -183,8 +183,10 @@ function onWheel(e) {
     e.preventDefault()
     setZoom(zoomLevel * Math.exp(-e.deltaY * 0.01), e.clientX)
   } else if (!$('waveform').contains(e.target)) {
+    // Up and down scrolls the page; only sideways moves the timeline.
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
     e.preventDefault()
-    ws.setScroll(ws.getScroll() + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY))
+    ws.setScroll(ws.getScroll() + e.deltaX)
   }
 }
 
