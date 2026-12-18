@@ -7,7 +7,6 @@ import { MIN_LEN, boundaryAt, colorOf, moveBoundary } from './sections.js'
 import { beats, downbeats, state } from './state.js'
 
 const MIN_LABEL_PX = 28
-const ZOOM_MIN = 2
 const ZOOM_MAX = 400
 const EDGE_PX = 6
 const DRAG_PX = 4
@@ -157,8 +156,10 @@ export function layout() {
   applyScroll()
 }
 
+const fitLevel = () => track().clientWidth / duration()
+
 export function setZoom(level, clientX) {
-  const z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, level))
+  const z = Math.min(ZOOM_MAX, Math.max(fitLevel(), level))
   if (!duration() || z === zoomLevel) return
   const rect = track().getBoundingClientRect()
   const offset = (clientX ?? rect.left + rect.width / 2) - rect.left
@@ -167,6 +168,13 @@ export function setZoom(level, clientX) {
   ws.zoom(z)
   state.pps = ws.getWrapper().clientWidth / duration()
   ws.setScroll(t * state.pps - offset)
+}
+
+export function zoomToFit() {
+  if (!duration()) return
+  zoomLevel = fitLevel()
+  ws.zoom(zoomLevel)
+  ws.setScroll(0)
 }
 
 function onWheel(e) {
